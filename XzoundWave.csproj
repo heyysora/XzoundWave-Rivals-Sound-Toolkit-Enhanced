@@ -1,0 +1,82 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>XzoundWave</AssemblyName>
+    <RootNamespace>MRAudioKit</RootNamespace>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- EXPLICIT. Without it the SDK self-contains the publish and fails NETSDK1150. -->
+    <SelfContained>false</SelfContained>
+    <InvariantGlobalization>false</InvariantGlobalization>
+
+    <!-- One file. Everything the tool needs is either a managed assembly folded in
+         here, or an embedded resource written out on first use. The .NET runtime is
+         the single exception and is the user's to install: bundling it would quadruple
+         the download for something most machines already have. -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- Not EnableCompressionInSingleFile: the SDK only allows it for self-contained
+         builds, and bundling the runtime is exactly what we are not doing. The largest
+         payload, vgmstream, is an already-compressed zip either way. -->
+    <DebugType>embedded</DebugType>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Run on a newer major runtime rather than refusing to start on .NET 11. -->
+    <RollForward>LatestMajor</RollForward>
+
+    <Version>1.0.0</Version>
+    <Product>XzoundWave</Product>
+    <Authors>Nikolas Becic</Authors>
+    <Company>Nikolas Becic</Company>
+    <Copyright>Copyright (c) 2026 Nikolas Becic</Copyright>
+    <Description>Marvel Rivals sound toolkit — browse, preview, tag and re-pack Wwise soundbanks.</Description>
+    <RepositoryUrl>https://github.com/X-zant/XzoundWave-Rivals-Sound-Toolkit</RepositoryUrl>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- CUE4Parse straight from NuGet: no path into any other checkout, so this
+         builds anywhere with `dotnet build`, and upstream fixes arrive by bumping
+         one version number. -->
+    <PackageReference Include="CUE4Parse" Version="1.2.2.202609" />
+    <PackageReference Include="NAudio" Version="3.0.1" />
+    <PackageReference Include="NVorbis" Version="0.10.5" />
+    <!-- Pulled in transitively by CUE4Parse at 9.0.0, which carries a high-severity
+         advisory (GHSA-73j8-2gch-69rq). Pinned forward here; drop this line once
+         CUE4Parse itself moves past it. -->
+    <PackageReference Include="Microsoft.Bcl.Memory" Version="10.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The encoder is its own assembly so other tools can use it without taking
+         a dependency on this app. XzoundLogic is everything else that is not a
+         window; this project is now only the WPF head. -->
+    <ProjectReference Include="XzoundCore\XzoundCore.csproj" />
+    <ProjectReference Include="XzoundLogic\XzoundLogic.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The libraries live in subfolders, and this project's default glob would
+         otherwise compile their sources (and their obj/) a second time, into this
+         assembly as well. -->
+    <Compile Remove="XzoundCore\**" />
+    <EmbeddedResource Remove="XzoundCore\**" />
+    <None Remove="XzoundCore\**" />
+    <Compile Remove="XzoundLogic\**" />
+    <EmbeddedResource Remove="XzoundLogic\**" />
+    <None Remove="XzoundLogic\**" />
+    <Compile Remove="XzoundUI\**" />
+    <EmbeddedResource Remove="XzoundUI\**" />
+    <None Remove="XzoundUI\**" />
+    <Compile Remove="XzoundCli\**" />
+    <EmbeddedResource Remove="XzoundCli\**" />
+    <None Remove="XzoundCli\**" />
+    <!-- vendor/ holds the UAssetToolRivals submodule, built by its own projects. -->
+    <Compile Remove="vendor\**" />
+    <EmbeddedResource Remove="vendor\**" />
+    <None Remove="vendor\**" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,449 @@
+<Window x:Class="MRAudioKit.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="XzoundWave" Height="780" Width="1360"
+        Background="{StaticResource Bg}">
+    <Grid Margin="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>   <!-- actions, one tab at a time -->
+            <RowDefinition Height="Auto"/>   <!-- project, filter, counts: always on -->
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- One row of chrome instead of four. You are testing, or building, or
+             comparing mods; the screen shows that job's tools and hides the rest. -->
+        <TabControl x:Name="Tabs" Grid.Row="0" Background="Transparent"
+                    BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+
+          <TabItem Header="Browse">
+            <StackPanel Orientation="Horizontal" Margin="4,8,4,8">
+              <Button x:Name="BtnPlay" Content="▶  Play" Click="BtnPlay_Click"/>
+              <Button x:Name="BtnAuto" Content="▶▶  Autoplay" Click="BtnAuto_Click"
+                      ToolTip="Play the selection in order, or everything listed from the current row. Useful for scanning a character's lines without clicking each one."/>
+              <Button x:Name="BtnStop" Content="■  Stop" Click="BtnStop_Click"/>
+              <Button x:Name="BtnDur" Content="Measure durations" Click="BtnDur_Click"/>
+              <Border Width="1" Margin="8,2" Background="{StaticResource Line}"/>
+              <CheckBox x:Name="CbInGame" Content="Ingame" Margin="4,0,0,0"
+                        Click="CbInGame_Click"
+                        ToolTip="Play it the way the .bnk plays it rather than the way the file sits on disk: the volume trim, pitch shift, start delay and loop the game applies on top.&#10;&#10;Filters, distance attenuation, HDR ducking and anything driven at runtime are NOT reproduced — the Ingame column names them when a sound has them.&#10;&#10;A sound authored to repeat for ever is previewed as a few passes."/>
+              <Border Width="1" Margin="8,2" Background="{StaticResource Line}"/>
+              <CheckBox x:Name="CbUnnamed" Content="show unnamed" Margin="4,0,0,0"
+                        Click="CbUnnamed_Click"
+                        ToolTip="The same switch as Settings › Rows › unnamed events."/>
+              <CheckBox x:Name="CbTranslate" Content="translate categories" Margin="12,0,0,0"
+                        Click="CbTranslate_Click"
+                        ToolTip="The Category column is authored in Chinese and the game ships no translation for it. Hero and ability names come from the game's own English text; the rest is a built-in glossary."/>
+            </StackPanel>
+          </TabItem>
+
+          <TabItem Header="Test">
+            <StackPanel Orientation="Horizontal" Margin="4,8,4,8">
+              <Button x:Name="BtnTestBank" Content="Numbered test .bnk…" Click="BtnTestBank_Click"
+                      ToolTip="Replace every sound in the selected .bnk(s) with a clip that speaks a number, and write a legend so you can identify what you hear in game."/>
+              <Button Content="Test the selection…" Click="MiTestSelection_Click"
+                      ToolTip="Number only the selected sounds. Everything else keeps its normal audio."/>
+              <Button Content="Test only the selection…" Click="MiTestOnlySelection_Click"
+                      ToolTip="Number the selected sounds and silence every other sound in the same .bnk(s)."/>
+              <Button Content="Mute / unmute selection" Click="MiToggleMute_Click"
+                      ToolTip="Silence these in the next test build, so quieter sounds firing at the same time can be heard. Their numbers are kept."/>
+              <Button Content="Silent .bnk…" Click="MiSilentSelection_Click"/>
+              <CheckBox x:Name="CbPerBank" Content="number per .bnk" Margin="12,0,0,0" IsChecked="True"
+                        ToolTip="Restart the numbering at the start value for each .bnk, instead of continuing the count across all of them."/>
+            </StackPanel>
+          </TabItem>
+
+          <TabItem Header="Build">
+            <StackPanel Orientation="Horizontal" Margin="4,8,4,8">
+              <Button x:Name="BtnBuild" Content="Build modded .bnk" Click="BtnBuild_Click"
+                      FontWeight="Bold" Foreground="{StaticResource Accent}"/>
+              <Button x:Name="BtnReplace" Content="Set replacement…" Click="BtnReplace_Click"
+                      ToolTip="Pick an audio file for the selected sound. wav, mp3, ogg, flac, m4a, aac, wma and wem all work — anything that is not already Wwise Vorbis is encoded on the way in."/>
+              <Button x:Name="BtnClear" Content="Clear" Click="BtnClear_Click"/>
+              <Border Width="1" Margin="8,2" Background="{StaticResource Line}"/>
+              <Button Content="Set volume…" Click="MiSetVolume_Click"/>
+              <Button Content="Change all volumes…" Click="MiSetAllVolume_Click"/>
+              <Button Content="Build at these volumes…" Click="MiBuildVolume_Click"/>
+              <CheckBox x:Name="CbPrefetch" Content="prefetch mode" Margin="12,0,0,0"
+                        ToolTip="OFF (normal): the whole clip goes into the .bnk and nothing ships under Media/.&#10;ON: the .bnk keeps each sound's vanilla opening fragment and the full clip ships as a loose Media/ file."/>
+            </StackPanel>
+          </TabItem>
+
+          <TabItem Header="Mods">
+            <StackPanel Orientation="Horizontal" Margin="4,8,4,8">
+              <Button x:Name="BtnOpenBank" Content="Open .bnk / .pak…" Click="BtnOpenBank_Click"
+                      ToolTip="Look inside .bnk files someone else built, or pick them out of a mod .pak.&#10;Several can be loaded at once; each overlays the game's copy of that .bnk, and a build uses it as its base."/>
+              <Button x:Name="BtnCloseBank" Content="Close mods" Click="BtnCloseBank_Click" IsEnabled="False"
+                      ToolTip="Unload every mod and go back to the game's own .bnk files."/>
+              <Button x:Name="BtnMerge" Content="Merge mods…" Click="BtnMerge_Click"
+                      ToolTip="Combine two mods. Each is diffed against the shipped .bnk, so only what its author replaced is carried over; the first one you pick wins any sound both changed."/>
+              <Button x:Name="BtnRecompress" Content="Recompress .bnk…" Click="BtnRecompress_Click"
+                      ToolTip="Re-encode a .bnk's uncompressed PCM audio to Vorbis. Typically around 8x smaller. Only the audio changes — event ids, media ids and the sound hierarchy are untouched."/>
+            </StackPanel>
+          </TabItem>
+
+          <TabItem x:Name="TabSetup" Header="Setup">
+            <Grid Margin="4,8,4,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <Label Grid.Row="0" Grid.Column="0" Content="Paks folder"/>
+                <DockPanel Grid.Row="0" Grid.Column="1" Margin="0,0,8,4">
+                    <Button DockPanel.Dock="Right" Content="Browse…" Margin="6,0,0,0"
+                            Click="BrowsePaks_Click"/>
+                    <TextBox x:Name="TbPaks"/>
+                </DockPanel>
+                <Label Grid.Row="0" Grid.Column="3" Content="AES key"/>
+                <TextBox x:Name="TbAes" Grid.Row="0" Grid.Column="4" Margin="0,0,0,4"/>
+
+                <Label Grid.Row="1" Grid.Column="0" Content="usmap"/>
+                <DockPanel Grid.Row="1" Grid.Column="1" Margin="0,0,8,4">
+                    <Button DockPanel.Dock="Right" Content="Browse…" Margin="6,0,0,0"
+                            Click="BrowseUsmap_Click"/>
+                    <Button x:Name="BtnFetchUsmap" DockPanel.Dock="Right" Content="Fetch latest"
+                            Margin="6,0,0,0" Click="BtnFetchUsmap_Click"
+                            ToolTip="Download the newest mappings from the community depot. Your own file, if you picked one, is kept until you confirm."/>
+                    <TextBox x:Name="TbUsmap"/>
+                </DockPanel>
+                <!-- vgmstream used to be a field here. It ships inside the exe now, so
+                     asking for it would be asking for something the tool already has.
+                     Pointing at your own build is still possible, under Settings. -->
+                <Label Grid.Row="1" Grid.Column="3" Content="Mappings"/>
+                <TextBlock x:Name="UsmapInfo" Grid.Row="1" Grid.Column="4" Margin="0,0,0,4"
+                           VerticalAlignment="Center" Foreground="{StaticResource Muted}"
+                           TextTrimming="CharacterEllipsis"/>
+
+                <Label Grid.Row="2" Grid.Column="0" Content="Translate"/>
+                <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="0,0,8,4">
+                    <ComboBox x:Name="CbTransProvider" Width="140" SelectionChanged="CbTransProvider_Changed"/>
+                    <TextBlock x:Name="TransHint" Margin="10,0,0,0" VerticalAlignment="Center"
+                               Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+                    <Button x:Name="BtnDict" Content="Offline dictionary…" Margin="10,0,0,0"
+                            Click="BtnDict_Click"
+                            ToolTip="An offline Chinese-English dictionary for labels nothing else covers. About 4 MB, downloaded once, kept in your app data."/>
+                </StackPanel>
+                <Label Grid.Row="2" Grid.Column="3" Content="Key / server / model"/>
+                <StackPanel Grid.Row="2" Grid.Column="4" Orientation="Horizontal" Margin="0,0,0,4">
+                    <TextBox x:Name="TbTransKey" Width="150" ToolTip="DeepL API key. Not needed for a local model."/>
+                    <TextBox x:Name="TbTransUrl" Width="170" Margin="6,0,0,0"
+                             ToolTip="Local server, e.g. http://localhost:5000 for LibreTranslate or http://localhost:11434 for Ollama."/>
+                    <TextBox x:Name="TbTransModel" Width="110" Margin="6,0,0,0"
+                             ToolTip="Ollama model name, e.g. qwen2.5:7b"/>
+                </StackPanel>
+
+                <StackPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="4"
+                            Orientation="Horizontal" Margin="0,6,0,0">
+                    <Button x:Name="BtnLoad" Content="Load game" Click="BtnLoad_Click"/>
+                    <Label Content="Language" VerticalAlignment="Center"/>
+                    <ComboBox x:Name="CbLang" Width="140" Margin="0,0,12,0"/>
+                    <TextBlock Text="AES key and usmap are per-patch and user-supplied. Vorbis is encoded by XzoundCore — nothing else to install."
+                               Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
+          </TabItem>
+        </TabControl>
+
+        <!-- Always on, whatever tab is open: which project, what is being shown,
+             and how much of it is in each state. -->
+        <DockPanel Grid.Row="1" Margin="0,6,0,6">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+            <Label Content="Filter"/>
+            <TextBox x:Name="TbFilter" Width="200" TextChanged="TbFilter_TextChanged"/>
+            <Button x:Name="BtnColumns" Content="Columns ▾" Margin="6,0,0,0" Click="BtnColumns_Click"
+                    ToolTip="Show or hide grid columns. Your choice is remembered."/>
+            <Button x:Name="BtnSettings" Content="Settings…" Margin="6,0,0,0" Click="BtnSettings_Click"
+                    ToolTip="Which rows and columns the list shows. Remembered between sessions."/>
+            <StackPanel x:Name="StatsPanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,2,0">
+              <!-- Transparent rather than no background: a TextBlock with a null one
+                   only hit-tests on the glyphs themselves, and the * beside a count
+                   is there to be hovered for the reason behind it. -->
+              <TextBlock x:Name="StatTotal"   Foreground="{StaticResource Muted}"      Background="Transparent"/>
+              <TextBlock x:Name="StatDefault" Foreground="{StaticResource Muted}"      Background="Transparent" Margin="10,0,0,0"/>
+              <TextBlock x:Name="StatStaged"  Foreground="{StaticResource TagGreen}"   Background="Transparent" Margin="10,0,0,0"/>
+              <TextBlock x:Name="StatModded"  Foreground="{StaticResource TagPurple}"  Background="Transparent" Margin="10,0,0,0"/>
+              <TextBlock x:Name="StatMuted"   Foreground="{StaticResource TagRed}"     Background="Transparent" Margin="10,0,0,0"/>
+              <TextBlock x:Name="StatVolume"  Foreground="{StaticResource Accent}"     Background="Transparent" Margin="10,0,0,0"/>
+            </StackPanel>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="Project" Foreground="{StaticResource Muted}" VerticalAlignment="Center"
+                       Margin="2,0,8,0"/>
+            <TextBlock x:Name="ProjectLabel" Text="Untitled" FontWeight="Bold"
+                       VerticalAlignment="Center" Margin="0,0,12,0" MinWidth="180"/>
+            <Button Content="New" Click="BtnProjectNew_Click"/>
+            <Button Content="Open…" Click="BtnProjectOpen_Click"/>
+            <Button Content="Save" Click="BtnProjectSave_Click"/>
+            <Button Content="Save as…" Click="BtnProjectSaveAs_Click"/>
+            <TextBlock x:Name="ProjectPathLabel" Foreground="{StaticResource Muted}"
+                       VerticalAlignment="Center" Margin="12,0,0,0"
+                       TextTrimming="CharacterEllipsis"/>
+          </StackPanel>
+        </DockPanel>
+
+        <!-- body -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="290"/>
+                <ColumnDefinition Width="4"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="4"/>
+                <ColumnDefinition Width="470"/>
+            </Grid.ColumnDefinitions>
+
+            <TreeView x:Name="Tree" Grid.Column="0"
+                      Background="{StaticResource Bg2}" Foreground="{StaticResource Fg}"
+                      BorderBrush="{StaticResource Line}"
+                      SelectedItemChanged="Tree_SelectedItemChanged"
+                      PreviewMouseLeftButtonDown="Tree_PreviewMouseLeftButtonDown"
+                      ToolTip="Ctrl+click .bnk files to look at several at once."/>
+
+            <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Stretch"
+                          Background="{StaticResource Line}"/>
+
+            <DataGrid x:Name="Grid_" Grid.Column="2" AutoGenerateColumns="False"
+                      SelectionMode="Extended" CellEditEnding="Grid_CellEditEnding"
+                      Background="{StaticResource Bg2}" Foreground="{StaticResource Fg}"
+                      AlternationCount="2"
+                      BorderBrush="{StaticResource Line}" GridLinesVisibility="Horizontal"
+                      HorizontalGridLinesBrush="{StaticResource Line}"
+                      MouseDoubleClick="Grid_MouseDoubleClick"
+                      AllowDrop="True" DragOver="Grid_DragOver" Drop="Grid_Drop">
+                <DataGrid.RowStyle>
+                    <!-- State at a glance. Tints rather than solid colour, so the row
+                         still reads as a row and the selection highlight still wins.
+                         Order matters: the last matching trigger applies, so a muted
+                         row that also has a replacement staged shows as muted, which
+                         is the thing that will surprise you in game. -->
+                    <Style TargetType="DataGridRow">
+                        <Setter Property="Background" Value="{StaticResource Bg2}"/>
+                        <Style.Triggers>
+                            <!-- Row striping lives here rather than on the DataGrid:
+                                 AlternatingRowBackground sets the row's Background as a
+                                 local value, which beats any style trigger, so the state
+                                 colours below would never appear. -->
+                            <Trigger Property="AlternationIndex" Value="1">
+                                <Setter Property="Background" Value="{StaticResource RowStripe}"/>
+                            </Trigger>
+                            <DataTrigger Binding="{Binding ModTag}" Value="MODDED">
+                                <Setter Property="Background" Value="{StaticResource RowModded}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding ModTag}" Value="NEW">
+                                <Setter Property="Background" Value="{StaticResource RowNew}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Mod}" Value="REPLACED">
+                                <Setter Property="Background" Value="{StaticResource RowStaged}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Muted}" Value="True">
+                                <Setter Property="Background" Value="{StaticResource RowMuted}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </DataGrid.RowStyle>
+                <DataGrid.ContextMenu>
+                    <!-- Ordered by what people actually do: change a sound, mark it,
+                         build something from it, listen to it, copy it out. The tag
+                         list is rebuilt when the menu opens rather than when the Tag
+                         row is hovered: a MenuItem with no children has no submenu
+                         to open, so waiting for SubmenuOpened would mean it never ran. -->
+                    <ContextMenu Opened="Ctx_Opened">
+                        <MenuItem x:Name="MiReplaceSel" Click="MiReplaceSelection_Click"
+                                  Header="Replace with an audio file…"
+                                  ToolTip="Stage a wav, mp3, ogg, flac, m4a, aac, wma or wem for this sound. Anything that is not already Wwise Vorbis is encoded on the way in."/>
+                        <MenuItem x:Name="MiReplaceMany" Click="MiReplaceMany_Click"
+                                  Header="Replace ALL selected with one file…"
+                                  ToolTip="Give every selected sound the same audio, encoded once. Dragging a single file onto a selection does the same thing."/>
+                        <MenuItem x:Name="MiMuteSel" Click="MiToggleMute_Click"
+                                  Header="Mute / unmute  (silence in every build)"
+                                  ToolTip="Replace these with silence of the same length and format, in EVERY .bnk this tool writes — a normal build, a volume build and a test build alike.&#10;&#10;Nothing is deleted: unmuting brings the original audio back, and muted sounds keep their test numbers."/>
+                        <Separator/>
+
+                        <!-- Items built in code from the SoundTags vocabulary, so the
+                             menu and the stored codes can never drift apart. -->
+                        <MenuItem x:Name="MiTags" Header="Tag"
+                                  SubmenuOpened="MiTags_SubmenuOpened"
+                                  ToolTip="Mark what these sounds are for, using wording everyone shares.">
+                            <!-- Replaced on open. Present so the item has a submenu at
+                                 all before any handler has run. -->
+                            <MenuItem Header="select one or more sounds first" IsEnabled="False"/>
+                        </MenuItem>
+                        <MenuItem x:Name="MiClearTags" Click="MiClearTags_Click"
+                                  Header="Clear tags on selection"/>
+                        <Separator/>
+
+                        <MenuItem x:Name="MiTestSel" Click="MiTestSelection_Click"
+                                  Header="Create test .bnk from selection…"
+                                  ToolTip="Replace only the selected sounds with clips that speak a number. Everything else keeps its normal audio, so the test is usable in a real match."/>
+                        <MenuItem x:Name="MiTestOnly" Click="MiTestOnlySelection_Click"
+                                  Header="Create test .bnk from selection, silencing the rest"
+                                  ToolTip="Number the selected sounds and silence every other sound in the same .bnk(s), so only what you picked can be heard."/>
+                        <MenuItem x:Name="MiSilentSel" Click="MiSilentSelection_Click"
+                                  Header="Create silent .bnk from selection…"
+                                  ToolTip="Replace only the selected sounds with silence of the same length and format, without touching anything else."/>
+                        <Separator/>
+
+                        <MenuItem x:Name="MiSetVol" Click="MiSetVolume_Click"
+                                  Header="Set volume…"
+                                  ToolTip="Multiplier for the selected sounds. Marked as hand-set, so a bulk change leaves them alone."/>
+                        <MenuItem x:Name="MiSetAllVol" Click="MiSetAllVolume_Click"
+                                  Header="Change all volumes…"
+                                  ToolTip="Multiplier for every sound except the ones set by hand."/>
+                        <MenuItem x:Name="MiClearVol" Click="MiClearVolume_Click"
+                                  Header="Clear volume on selection"/>
+                        <MenuItem x:Name="MiBuildVol" Click="MiBuildVolume_Click"
+                                  Header="Build .bnk at these volumes…"
+                                  ToolTip="Writes the .bnk files with every level applied, into a folder named after the bulk level. Muted sounds are silenced rather than scaled."/>
+                        <Separator/>
+
+                        <MenuItem x:Name="MiPlayFrom" Click="MiPlayFrom_Click"
+                                  Header="Autoplay from here"
+                                  ToolTip="Play the selection in order, or everything listed from this row down."/>
+                        <MenuItem x:Name="MiPlayOriginal" Click="MiPlayOriginal_Click"
+                                  Header="Play the game's original"
+                                  ToolTip="Ignores a staged replacement and a loaded mod, so you can hear what the game shipped and compare."/>
+                        <MenuItem x:Name="MiExportWav" Click="BtnWav_Click"
+                                  Header="Export WAV…"/>
+                        <MenuItem x:Name="MiExportWem" Click="BtnWem_Click"
+                                  Header="Export WEM…"/>
+                        <MenuItem x:Name="MiExtractMod" Click="MiExtractModded_Click"
+                                  Header="Extract only the modded wems…"
+                                  ToolTip="From an opened .bnk or .pak: write out just the sounds it changed from the game's own, named so they drop straight back in."/>
+                        <Separator/>
+
+                        <MenuItem x:Name="MiCopyIds" Click="MiCopyIds_Click"
+                                  Header="Copy media id(s)"/>
+                        <MenuItem x:Name="MiCopyCell" Click="BtnCell_Click"
+                                  Header="Copy sheet cell(s)"/>
+                        <MenuItem x:Name="MiCsv" Click="BtnCsv_Click"
+                                  Header="Export the list to CSV…"/>
+                        <MenuItem x:Name="MiFetchTrans" Click="MiFetchTranslations_Click"
+                                  Header="Fetch missing category translations online…"
+                                  ToolTip="Sends only the untranslated Chinese label text, and caches the result."/>
+                    </ContextMenu>
+                </DataGrid.ContextMenu>
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Mod"      Binding="{Binding Mod}"      Width="70"  IsReadOnly="True"/>
+                    <DataGridTextColumn Header=".bnk"     Binding="{Binding Bank}"     Width="175" IsReadOnly="True"/>
+                    <DataGridTextColumn Header="Event"    Binding="{Binding Display}"  Width="280" IsReadOnly="True"/>
+                    <DataGridTextColumn Header="Media ID" Binding="{Binding MediaId}"  Width="95"  IsReadOnly="True"/>
+                    <DataGridTextColumn Header="Len"      Binding="{Binding Length}"   Width="55"  IsReadOnly="True"
+                                        SortMemberPath="Seconds"/>
+                    <DataGridTextColumn Header="Codec"    Binding="{Binding Codec}"    Width="75"  IsReadOnly="True"/>
+                    <!-- Which set of alternatives this sound belongs to. Sort by this
+                         column and a group gathers, which is the quickest way to see
+                         what a swap would have to cover. -->
+                    <DataGridTextColumn Header="Group" Binding="{Binding GroupLabel}" Width="115" IsReadOnly="True"
+                                        SortMemberPath="GroupSort">
+                      <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock">
+                          <Setter Property="ToolTip" Value="{Binding GroupDetail}"/>
+                          <Setter Property="ToolTipService.ShowDuration" Value="60000"/>
+                        </Style>
+                      </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <!-- What the .bnk does to the sound on top of the audio. Hover for
+                         the breakdown: a swap inherits every one of these. -->
+                    <DataGridTextColumn Header="Ingame" Binding="{Binding AppliedLabel}" Width="130" IsReadOnly="True"
+                                        SortMemberPath="AppliedSort">
+                      <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock">
+                          <Setter Property="ToolTip" Value="{Binding AppliedDetail}"/>
+                          <Setter Property="ToolTipService.ShowDuration" Value="60000"/>
+                        </Style>
+                      </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="Category" Binding="{Binding CategoryShown}" Width="150" IsReadOnly="True"/>
+                    <DataGridTextColumn Header="Subtitle / line" Binding="{Binding Subtitle}" Width="*" IsReadOnly="True"/>
+                    <DataGridTextColumn Header="Test #" Binding="{Binding TestLabel}" Width="60" IsReadOnly="True"
+                                        SortMemberPath="TestNumber"/>
+                    <DataGridTextColumn Header="Vol"    Binding="{Binding VolumeLabel}" Width="56" IsReadOnly="True"
+                                        SortMemberPath="Volume"/>
+                    <!-- Read-only on purpose: tags come from the right-click menu so
+                         that nobody can invent their own spelling of [ULT]. -->
+                    <DataGridTextColumn Header="Tags"   Binding="{Binding TagLabel}" Width="120" IsReadOnly="True"/>
+                    <!-- the only editable columns; everything here is saved in the project -->
+                    <DataGridTextColumn Header="Notes"       Binding="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
+                                        Width="200"/>
+                    <DataGridTextColumn Header="Extra notes" Binding="{Binding ExtraNotes, UpdateSourceTrigger=PropertyChanged}"
+                                        Width="200"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <GridSplitter Grid.Column="3" Width="4" HorizontalAlignment="Stretch"
+                          Background="{StaticResource Line}"/>
+
+            <!-- staged replacements: drop .wem files here, named {MediaID}-{note}.wem -->
+            <Border x:Name="DropPane" Grid.Column="4" AllowDrop="True"
+                    Background="{StaticResource Bg2}" BorderBrush="{StaticResource Line}"
+                    BorderThickness="1" Drop="DropPane_Drop" DragOver="DropPane_DragOver"
+                    DragLeave="DropPane_DragLeave">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Margin="10,8,10,6">
+                        <!-- Collapsible: the naming rule matters enormously the first
+                             time and never again, so it should not keep taking room. -->
+                        <Expander x:Name="DropHelp" IsExpanded="True" Header="Custom audio"
+                                  Foreground="{StaticResource Fg}" FontWeight="Bold"
+                                  Expanded="DropHelp_Toggled" Collapsed="DropHelp_Toggled">
+                          <StackPanel Margin="0,4,0,0">
+                            <TextBlock Foreground="{StaticResource TagGreen}" FontWeight="Bold"
+                                       TextWrapping="Wrap"
+                                       Text="Drag files or folders here — batches welcome."/>
+                            <TextBlock Foreground="{StaticResource TagGreen}" FontWeight="Bold"
+                                       TextWrapping="Wrap" Margin="0,4,0,0"
+                                       Text="Name them  {MediaID}-{your note}  — everything after the first hyphen is yours to use as a reminder and is ignored when assigning."/>
+                            <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                       Text="wav, mp3, ogg, flac, m4a and wem all work. Anything that is not already a wem is encoded to Vorbis on the way in."/>
+                          </StackPanel>
+                        </Expander>
+                    </StackPanel>
+
+                    <DataGrid x:Name="PendingGrid" Grid.Row="1" Margin="6,0,6,0"
+                              AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended"
+                              Background="{StaticResource Bg2}" Foreground="{StaticResource Fg}"
+                              RowBackground="{StaticResource Bg2}" AlternatingRowBackground="#26282B"
+                              BorderBrush="{StaticResource Line}" GridLinesVisibility="Horizontal"
+                              HorizontalGridLinesBrush="{StaticResource Line}"
+                              HeadersVisibility="Column">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow">
+                                <Setter Property="ToolTip" Value="{Binding Tip}"/>
+                            </Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Media ID"  Binding="{Binding MediaId}" Width="88"/>
+                            <DataGridTextColumn Header="Your note" Binding="{Binding Note}"    Width="*"/>
+                            <DataGridTextColumn Header="Replaces"  Binding="{Binding Original}" Width="*"/>
+                            <DataGridTextColumn Header="Lands in"  Binding="{Binding Status}"  Width="165"/>
+                            <DataGridTextColumn Header="Codec"     Binding="{Binding Codec}"   Width="66"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="8,8,8,8">
+                        <Button Content="Add files…" Click="BtnAddFiles_Click"/>
+                        <Button Content="Remove" Click="BtnRemovePending_Click"/>
+                        <Button Content="Clear all" Click="BtnClear_Click"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <TextBlock x:Name="Status" Grid.Row="3" Margin="2,8,0,0"
+                   Foreground="{StaticResource Muted}" Text="Fill in Setup, then Load game."/>
+    </Grid>
+</Window>
