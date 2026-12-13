@@ -7,7 +7,17 @@
 
 Windows 10/11 x64. The exe is not code-signed, so SmartScreen may warn on first run (More info › Run anyway). The audio decoder needs the [VC++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe), which most machines already have.
 
-### New in 1.3.0: more games, quieter look
+### New in 1.4.0: a game library
+
+- **Finds your FMOD and Wwise games**: Steam, Epic, GOG, Xbox, EA, Ubisoft, Battle.net, Riot, `Games` folders, and folders you add. Each is checked for FMOD or Wwise by its files; other middleware is ignored. Results are saved; Rescan any time.
+- **One window per game's status**: install location, FMOD/Wwise, support status, what works, what is missing, and the last validation. Games found but not moddable are listed with the reason.
+- **Validate** runs the whole workflow (list, preview, extract, replace, rebuild, install, restore) against the installed game on a temporary copy.
+- **Minecraft (Bedrock, Windows)**, *Supported*: the game's own FMOD reads rebuilt sounds back exactly. Not yet played through in the game.
+- **Cyberpunk 2077**, *Experimental*: sound effects and music from the Wwise audio archives, built into one mod archive in `archive\pc\mod`. Voice lines are not supported. Not tested in the game.
+- **Fix**: Vorbis replacements (Marvel Rivals included) lost their first 12–23 ms. They now start on time.
+- Validated on the installed games: Dispatch, Minecraft, Cyberpunk 2077 and Civilization VI all pass. Only Marvel Rivals is labelled Full support; no other game has been tested in the game itself.
+
+### In 1.3.0: more games, quieter look
 
 - **Game switcher** at the top left. Marvel Rivals keeps its full workspace; switching away and back keeps it as it was.
 - **Dispatch** (FMOD Studio banks), *Supported*: browse, preview, extract, replace, build, install with backups, restore. Rebuilt banks decode bit-exact and load in the game's own FMOD runtime; not yet played through in the game.

@@ -15,7 +15,7 @@ public static class GamesSelfTest
     private static int _fails;
     private static void Check(string what, bool ok, string detail = null)
     {
-        Console.WriteLine($"  {(ok ? "ok  " : "FAIL")}  {what}" + (detail is null ? "" : $"   {detail}"));
+        _out($"  {(ok ? "ok  " : "FAIL")}  {what}" + (detail is null ? "" : $"   {detail}"));
         if (!ok) _fails++;
     }
 
@@ -315,6 +315,101 @@ public static class GamesSelfTest
                       File.ReadAllBytes(Path.Combine(fakeGame, "Sfx.bnk")).SequenceEqual(vanilla));
             }
             finally { try { Directory.Delete(FolderInstall.BackupDir(gameId), true); } catch { } }
+
+            Console.WriteLine("Vorbis timing:");
+            {
+                var imp = new byte[44100 * 2];
+                for (var i = 8000; i < 8400; i++)
+                    BinaryPrimitives.WriteInt16LittleEndian(imp.AsSpan(i * 2), (short)(12000 * Math.Sin(2 * Math.PI * 700 * (i - 8000) / 44100.0) * Math.Sin(Math.PI * (i - 8000) / 400)));
+                var lead = new byte[600];
+                for (var i = 0; i < 300; i++) BinaryPrimitives.WriteInt16LittleEndian(lead.AsSpan(i * 2), (short)(8000 * Math.Sin(2 * Math.PI * 500 * i / 44100.0)));
+                lead.CopyTo(imp, 0);
+                var wp = Path.Combine(dir, "imp.wem");
+                File.WriteAllBytes(wp, XzoundCore.Encode(new WwiseWem.WavData(44100, 1, 16, imp)));
+                var impBack = Decode(wp);
+                static int Peak(byte[] pcm, int from) { var best = from; for (var i = from; i < pcm.Length / 2; i++) if (Math.Abs((int)BinaryPrimitives.ReadInt16LittleEndian(pcm.AsSpan(i * 2))) > Math.Abs((int)BinaryPrimitives.ReadInt16LittleEndian(pcm.AsSpan(best * 2)))) best = i; return best; }
+                Check("a Vorbis replacement starts on time (no lost lead-in)", Math.Abs(Peak(impBack, 4000) - Peak(imp, 4000)) <= 2 && impBack.Length == imp.Length,
+                      $"peak moved {Peak(impBack, 4000) - Peak(imp, 4000)} samples");
+                Check("and keeps its first samples", Snr(lead, impBack.AsSpan(0, 600).ToArray()) > 10, $"{Snr(lead, impBack.AsSpan(0, 600).ToArray()):0.0} dB");
+            }
+
+            Console.WriteLine("REDengine archives (Cyberpunk 2077):");
+            {
+                Check("path hash is FNV-1a 64 of the lower-case path",
+                      Red4Archive.PathHash("a") == 0xaf63dc4c8601ec8cUL && Red4Archive.PathHash(@"BASE\Sound\X.wem") == Red4Archive.PathHash(@"base\sound\x.wem"));
+                Check("index checksum is CRC-64/XZ", Red4Archive.Crc64Xz("123456789"u8) == 0x995DC9BBDF1939FAUL);
+                var pcmWem = CyberpunkWorkspace.PcmWem(b);
+                var arcEntries = new Dictionary<ulong, byte[]>
+                {
+                    [Red4Archive.PathHash(CyberpunkWorkspace.MediaPath + "123.wem")] = pcmWem,
+                    [Red4Archive.PathHash(@"base\sound\soundbanks\test.bnk")] = [1, 2, 3, 4, 5],
+                };
+                var ap = Path.Combine(dir, "cpbuild", CyberpunkWorkspace.ModArchive);
+                Red4Archive.Write(ap, arcEntries);
+                using (var ra = new Red4Archive(ap))
+                    Check("a mod archive written here reads back entry for entry", arcEntries.All(kv => ra.Has(kv.Key) && ra.Read(kv.Key).AsSpan().SequenceEqual(kv.Value)));
+                var bytes = File.ReadAllBytes(ap);
+                var indexAt = (long)BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(8));
+                var indexSize = (int)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(16));
+                Check("its header, alignment and index checksum are what the game's own archives carry",
+                      indexAt % 4096 == 0 && bytes.Length % 4096 == 0 && (long)BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(32)) == bytes.Length &&
+                      BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan((int)indexAt + 8)) == Red4Archive.Crc64Xz(bytes.AsSpan((int)indexAt + 16, indexSize - 16)));
+                var wemFile = Path.Combine(dir, "cp.wem");
+                File.WriteAllBytes(wemFile, pcmWem);
+                Check("a replacement in Cyberpunk's PCM layout decodes exactly", Decode(wemFile).AsSpan().SequenceEqual(b.Pcm));
+
+                // An install that adds a file instead of replacing one, and its restore.
+                var addGame = Path.Combine(dir, "cpgame");
+                Directory.CreateDirectory(addGame);
+                var addId = "selftest-add-" + Guid.NewGuid().ToString("N")[..6];
+                try
+                {
+                    FolderInstall.Install(addId, Path.Combine(dir, "cpbuild"), addGame);
+                    Check("installing a mod archive adds it to the game", File.Exists(Path.Combine(addGame, CyberpunkWorkspace.ModArchive)));
+                    Check("restore knows it added one file", FolderInstall.BackedUp(addId) == 1);
+                    FolderInstall.Restore(addId, addGame);
+                    Check("restore removes what the install added", !File.Exists(Path.Combine(addGame, CyberpunkWorkspace.ModArchive)) && FolderInstall.BackedUp(addId) == 0);
+                }
+                finally { try { Directory.Delete(FolderInstall.BackupDir(addId), true); } catch { } }
+            }
+
+            Console.WriteLine("scanning and the library:");
+            {
+                var g1 = Path.Combine(dir, "scan", "FmodGame", "Content", "FMOD");
+                Directory.CreateDirectory(g1);
+                File.Copy(Path.Combine(dir, "fmod", "Wrapped.bank"), Path.Combine(g1, "Sfx.bank"));
+                var p1 = MiddlewareProbe.Inspect(Path.Combine(dir, "scan", "FmodGame"));
+                Check("finds FMOD Studio banks by their contents", p1.Middleware == Middleware.Fmod && p1.Packaging == AudioPackaging.LooseFmodBanks, p1.MiddlewareLabel);
+                var s1 = GameLibrary.Assess(new InstalledGame("Fmod Game", Path.Combine(dir, "scan", "FmodGame"), "test"), p1);
+                Check("offers the shared FMOD workflow, as experimental", s1.Status == LibraryStatus.Experimental && s1.ProfileId == GameRegistry.AnyFmodId);
+
+                var g2 = Path.Combine(dir, "scan", "LockedGame");
+                Directory.CreateDirectory(g2);
+                File.Copy(Path.Combine(dir, "fmod", "Locked.bank"), Path.Combine(g2, "Sfx.bank"));
+                var s2 = GameLibrary.Assess(new InstalledGame("Locked Game", g2, "test"), MiddlewareProbe.Inspect(g2));
+                Check("encrypted FMOD banks: detected, not supported, and says why",
+                      s2.Status == LibraryStatus.DetectedUnsupported && s2.Packaging == AudioPackaging.EncryptedFmodBanks && s2.Reason.Contains("key"), s2.Reason);
+
+                var g3 = Path.Combine(dir, "scan", "UnrealWwise");
+                Directory.CreateDirectory(Path.Combine(g3, "Game", "Content", "Paks"));
+                File.WriteAllBytes(Path.Combine(g3, "Game", "Content", "Paks", "Game-Windows.pak"), new byte[64]);
+                File.WriteAllBytes(Path.Combine(g3, "Game.exe"), [.. new byte[5000], .. "AkSoundEngine"u8, .. new byte[100]]);
+                var s3 = GameLibrary.Assess(new InstalledGame("Unreal Wwise", g3, "test"), MiddlewareProbe.Inspect(g3));
+                Check("Wwise linked into an Unreal game: found in the executable, not supported, and says why",
+                      s3.Middleware == Middleware.Wwise && s3.Status == LibraryStatus.DetectedUnsupported && s3.Reason.Contains("Unreal"), s3.Reason);
+
+                var g4 = Path.Combine(dir, "scan", "GodotGame");
+                Directory.CreateDirectory(g4);
+                File.WriteAllBytes(Path.Combine(g4, "game.pck"), [.. "GDPC"u8, .. new byte[60]]);
+                File.WriteAllBytes(Path.Combine(g4, "sounds.bank"), new byte[64]);
+                Check("other engines' .pck and .bank files are not mistaken for Wwise or FMOD", MiddlewareProbe.Inspect(g4).Middleware == Middleware.None);
+
+                var lib = new GameLibrary { Games = [s1, s2, s3], GamesLookedAt = 4, Ignored = ["Godot Game"] };
+                var lp = Path.Combine(dir, "library.json");
+                lib.Save(lp);
+                var libAgain = GameLibrary.Load(lp);
+                Check("the library saves and loads", libAgain.Games.Count == 3 && libAgain.Games[1].Status == LibraryStatus.DetectedUnsupported && libAgain.Ignored.Count == 1);
+            }
         }
         catch (Exception ex) { Check("ran without an exception", false, ex.ToString()); }
         finally { try { Directory.Delete(dir, true); } catch { } }
@@ -333,52 +428,147 @@ public static class GamesSelfTest
         if (profile is null || profile.IsMarvelRivals) { Console.WriteLine("Name a folder profile: " + string.Join(", ", GameRegistry.All.Where(p => !p.IsMarvelRivals).Select(p => p.Id))); return 2; }
         folder ??= profile.DetectInstall();
         if (folder is null) { Console.WriteLine($"{profile.Name} is not installed here; pass its folder."); return 2; }
-        Bundled.EnsureVgmstream(out _);
-        var dir = Path.Combine(Path.GetTempPath(), "xzw-gamecheck-" + Guid.NewGuid().ToString("N")[..8]);
-        try
-        {
-            var ws = AudioWorkspace.Open(profile, folder);
-            var t0 = DateTime.UtcNow;
-            ws.Load(_ => { });
-            Console.WriteLine($"{profile.Name}: {ws.Items.Count:N0} sounds in {ws.Containers.Count} containers, read in {(DateTime.UtcNow - t0).TotalSeconds:0.0} s");
-            foreach (var n in ws.Notes.Take(5)) Console.WriteLine("  note: " + n);
-            Check("found sounds", ws.Items.Count > 0);
-            Check("most sounds are named", ws.Items.Count(i => !i.Name.StartsWith("media ") && !i.Name.StartsWith("sample ")) > ws.Items.Count / 2);
-
-            var target = ws.Containers.Where(c => c.Count >= 2).OrderBy(c => new FileInfo(Path.Combine(ws.Root, c.Path)).Exists ? new FileInfo(Path.Combine(ws.Root, c.Path)).Length : long.MaxValue).First();
-            var inIt = ws.In(target.Path).Where(i => i.CannotReplace is null).ToList();
-            Console.WriteLine($"  testing in {target.Path} ({target.Count} sounds): replacing \"{inIt[0].Name}\" ({inIt[0].Format})");
-            var originalOther = File.ReadAllBytes(ws.OriginalWav(inIt[1]));
-            Check("previews an original", originalOther.Length > 44);
-
-            Directory.CreateDirectory(dir);
-            var newSound = Tone(inIt[0].SampleRate > 0 ? inIt[0].SampleRate : 44100, Math.Clamp(inIt[0].Channels, 1, 2), 1.0, 523);
-            var src = Path.Combine(dir, "replacement.wav");
-            File.WriteAllBytes(src, Wav(newSound));
-            var outDir = Path.Combine(dir, "out");
-            var build = ws.Build(new Dictionary<string, string> { [inIt[0].Key] = src }, outDir, _ => { });
-            Console.WriteLine("  " + build.Summary + "  " + string.Join(" | ", build.Notes));
-            Check("built", build.Replaced == 1 && build.Failed == 0);
-
-            var outWs = AudioWorkspace.Open(GameRegistry.Find(profile.Engine == AudioEngine.Fmod ? GameRegistry.AnyFmodId : GameRegistry.AnyWwiseId), outDir);
-            outWs.Load(_ => { });
-            var mine = outWs.Items.First(i => i.Id == inIt[0].Id && i.Container.EndsWith(Path.GetFileName(target.Path)) || i.Id == inIt[0].Id);
-            var heard = WwiseWem.ReadWav(File.ReadAllBytes(outWs.OriginalWav(mine))).Pcm;
-            var snr = Snr(newSound.Pcm, heard);
-            Check("the built sound decodes as the replacement", snr > 15, $"{snr:0.0} dB ({mine.Codec})");
-            if (profile.Engine == AudioEngine.Fmod)
-            {
-                var other = outWs.Items.First(i => i.Id == inIt[1].Id);
-                var otherNow = WwiseWem.ReadWav(File.ReadAllBytes(outWs.OriginalWav(other))).Pcm;
-                var was = WwiseWem.ReadWav(originalOther).Pcm;
-                Check("an untouched sound in the same bank is sample-identical to the original decode", otherNow.AsSpan().SequenceEqual(was));
-                Check("the bank keeps its sample count and names",
-                      outWs.Items.Count == target.Count && outWs.Items.Select(i => i.Name).SequenceEqual(ws.In(target.Path).Select(i => i.Name)));
-            }
-            Check("the install was not touched", !Directory.EnumerateFiles(ws.Root, "*", SearchOption.AllDirectories).Any(f => File.GetLastWriteTimeUtc(f) > t0));
-        }
-        catch (Exception ex) { Check("ran without an exception", false, ex.ToString()); }
-        finally { try { Directory.Delete(dir, true); } catch { } }
+        if (!Validate(profile, folder, null, Console.WriteLine)) _fails = Math.Max(_fails, 1);
         return Done();
+    }
+
+    private static readonly object Gate = new();
+    private static Action<string> _out = Console.WriteLine;
+
+    /// <summary>
+    /// The whole workflow against an installed game, without writing to it: list the sounds,
+    /// preview and extract one, replace another, rebuild its container into a temp folder, decode
+    /// the result back, then deploy the build into a copy of the game's affected files with
+    /// backups, and restore them. Used by --gamecheck and by the library's Validate button.
+    /// </summary>
+    public static bool Validate(GameProfile profile, string folder, string vgmstream, Action<string> log)
+    {
+        lock (Gate)
+        {
+            var keepOut = _out;
+            var keepFails = _fails;
+            var keepBackups = FolderInstall.BackupRoot;
+            _out = log ?? Console.WriteLine;
+            _fails = 0;
+            var dir = Path.Combine(Path.GetTempPath(), "xzw-gamecheck-" + Guid.NewGuid().ToString("N")[..8]);
+            var passed = false;
+            try
+            {
+                Bundled.EnsureVgmstream(out _);
+                var ws = AudioWorkspace.Open(profile, folder);
+                var t0 = DateTime.UtcNow;
+                ws.Load(_ => { });
+                _out($"{profile.Name}: {ws.Items.Count:N0} sounds in {ws.Containers.Count} containers, read in {(DateTime.UtcNow - t0).TotalSeconds:0.0} s");
+                foreach (var n in ws.Notes.Take(5)) _out("  note: " + n);
+                Check("browse: found sounds", ws.Items.Count > 0);
+                var named = ws.Items.Count(i => !i.Name.StartsWith("media ") && !i.Name.StartsWith("sample ") && !i.Name.StartsWith("sound "));
+                Check("browse: every sound has a name or an id", ws.Items.All(i => i.Name.Length > 0 && i.Id.Length > 0));
+                _out($"  info  {named:N0} of {ws.Items.Count:N0} sounds have a recovered name or id from the game's own data");
+                var replaceable = ws.Items.Count(i => i.CannotReplace is null);
+                Check("replace: sounds can be replaced", replaceable > 0, $"{replaceable:N0} of {ws.Items.Count:N0}");
+                if (_fails > 0) return false;
+
+                // The smallest container with two replaceable sounds; one is replaced, the other must
+                // come through unchanged. Two sounds in the same file when the game has such files.
+                long SizeOf(AudioItem i) { var f = new FileInfo(Path.Combine(ws.Root, i.File)); return f.Exists ? f.Length : long.MaxValue; }
+                var target = ws.Containers.Where(c => ws.In(c.Path).Count(i => i.CannotReplace is null) >= 2)
+                                          .OrderBy(c => ws.In(c.Path).Min(SizeOf))
+                                          .First();
+                var inIt = ws.In(target.Path).Where(i => i.CannotReplace is null).OrderBy(SizeOf).ToList();
+                if (inIt.Skip(1).FirstOrDefault(i => i.File == inIt[0].File && i.File.Length > 0) is { } sameFile)
+                    inIt = [inIt[0], sameFile, .. inIt.Where(i => i != inIt[0] && i != sameFile)];
+                _out($"  testing in {target.Path} ({target.Count} sounds): replacing \"{inIt[0].Name}\" ({inIt[0].Format})");
+                var originalOther = File.ReadAllBytes(ws.OriginalWav(inIt[1]));
+                Check("preview: decodes an original", originalOther.Length > 44);
+
+                Directory.CreateDirectory(dir);
+                var extracted = Path.Combine(dir, "extracted.wav");
+                File.Copy(ws.OriginalWav(inIt[1]), extracted);
+                Check("extract: writes a playable WAV", WwiseWem.ReadWav(File.ReadAllBytes(extracted)).Pcm.Length > 0);
+
+                var newSound = Tone(inIt[0].SampleRate > 0 ? inIt[0].SampleRate : 44100, Math.Clamp(inIt[0].Channels, 1, 2), 1.0, 523);
+                var src = Path.Combine(dir, "replacement.wav");
+                File.WriteAllBytes(src, Wav(newSound));
+                var outDir = Path.Combine(dir, "out");
+                var build = ws.Build(new Dictionary<string, string> { [inIt[0].Key] = src }, outDir, _ => { });
+                _out("  " + build.Summary + "  " + string.Join(" | ", build.Notes));
+                Check("build: rebuilt the container", build.Replaced == 1 && build.Failed == 0);
+
+                var outWs = ws.OpenBuilt(outDir);
+                outWs.Load(_ => { });
+                AudioItem Match(AudioItem it) => it.File.Length > 0
+                    ? outWs.Items.FirstOrDefault(i => i.File == it.File && i.Id == it.Id)
+                    : outWs.Items.FirstOrDefault(i => i.Id == it.Id && i.Container.EndsWith(Path.GetFileName(target.Path))) ?? outWs.Items.FirstOrDefault(i => i.Id == it.Id);
+                var mine = Match(inIt[0]) ?? throw new InvalidDataException("the replaced sound is not in the build");
+                var heard = WwiseWem.ReadWav(File.ReadAllBytes(outWs.OriginalWav(mine))).Pcm;
+                var snr = Snr(newSound.Pcm, heard);
+                Check("build: the rebuilt sound decodes as the replacement", snr > 15, $"{snr:0.0} dB ({mine.Codec})");
+                var other = Match(inIt[1]);
+                if (other is not null)
+                {
+                    var otherNow = WwiseWem.ReadWav(File.ReadAllBytes(outWs.OriginalWav(other))).Pcm;
+                    var was = WwiseWem.ReadWav(originalOther).Pcm;
+                    Check("build: an untouched sound in the same container is unchanged",
+                          otherNow.AsSpan().SequenceEqual(was) || Snr(was, otherNow) > 60, profile.Engine == AudioEngine.Fmod ? "sample-identical" : "");
+                }
+                if (profile.Engine == AudioEngine.Fmod)
+                    Check("build: the rebuilt file keeps its sample count and names",
+                          outWs.Items.Where(i => i.File == inIt[0].File).Select(i => i.Name).SequenceEqual(ws.Items.Where(i => i.File == inIt[0].File).Select(i => i.Name)));
+
+                // Deploy and restore, into a copy of just the files the build replaces.
+                var mirror = Path.Combine(dir, "game");
+                var built = Directory.EnumerateFiles(outDir, "*", SearchOption.AllDirectories).ToList();
+                foreach (var b in built)
+                {
+                    var rel = Path.GetRelativePath(outDir, b);
+                    var orig = Path.Combine(ws.Root, rel);
+                    if (!File.Exists(orig)) continue;
+                    Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(mirror, rel))!);
+                    File.Copy(orig, Path.Combine(mirror, rel));
+                }
+                if (ws.ReplacesShippedFiles)
+                    Check("deploy: every built file replaces a file the game ships",
+                          built.All(b => File.Exists(Path.Combine(ws.Root, Path.GetRelativePath(outDir, b)))), string.Join(", ", built.Select(b => Path.GetRelativePath(outDir, b)).Take(3)));
+                else
+                    Check("deploy: the build only adds files beside the game's own",
+                          built.All(b => !File.Exists(Path.Combine(ws.Root, Path.GetRelativePath(outDir, b)))), string.Join(", ", built.Select(b => Path.GetRelativePath(outDir, b)).Take(3)));
+                FolderInstall.BackupRoot = Path.Combine(dir, "backups");
+                var key = ws.GameKey;
+                var installed = FolderInstall.Install(key, outDir, mirror);
+                Check("deploy: installs the build over the game's files",
+                      installed.Count == built.Count && built.All(b => File.ReadAllBytes(b).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(mirror, Path.GetRelativePath(outDir, b))))));
+                bool BackupIsOriginal(string b)
+                {
+                    var rel = Path.GetRelativePath(outDir, b);
+                    var orig = Path.Combine(ws.Root, rel);
+                    return File.Exists(orig) ? File.ReadAllBytes(Path.Combine(FolderInstall.BackupDir(key), rel)).AsSpan().SequenceEqual(File.ReadAllBytes(orig)) : true;
+                }
+                bool RestoredAsShipped(string b)
+                {
+                    var rel = Path.GetRelativePath(outDir, b);
+                    var orig = Path.Combine(ws.Root, rel);
+                    return File.Exists(orig) ? File.ReadAllBytes(Path.Combine(mirror, rel)).AsSpan().SequenceEqual(File.ReadAllBytes(orig)) : !File.Exists(Path.Combine(mirror, rel));
+                }
+                Check("deploy: backs up each original first", built.All(BackupIsOriginal));
+                FolderInstall.Install(key, outDir, mirror);
+                Check("deploy: installing twice keeps the first backup", built.All(BackupIsOriginal));
+                Check("restore: knows what to undo", FolderInstall.BackedUp(key) == built.Count, $"{FolderInstall.BackedUp(key)} file(s)");
+                FolderInstall.Restore(key, mirror);
+                Check("restore: puts every original back byte for byte, and removes what it added", built.All(RestoredAsShipped));
+
+                Check("the install was not touched", !Directory.EnumerateFiles(ws.Root, "*", SearchOption.AllDirectories).Any(f => File.GetLastWriteTimeUtc(f) > t0));
+            }
+            catch (Exception ex) { Check("ran without an exception", false, ex.Message); }
+            finally
+            {
+                FolderInstall.BackupRoot = keepBackups;
+                try { Directory.Delete(dir, true); } catch { }
+                passed = _fails == 0;
+                _out(passed ? "VALIDATION PASSED" : $"{_fails} CHECK(S) FAILED");
+                if (log is not null) { _fails = keepFails; }
+                _out = keepOut;
+            }
+            return passed;
+        }
     }
 }

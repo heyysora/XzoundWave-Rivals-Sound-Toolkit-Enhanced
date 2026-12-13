@@ -1,10 +1,60 @@
 # XzoundWave Enhanced: what changed
 
-XzoundWave Enhanced 1.3.0 is based on XzoundWave 1.1.2 by Nikolas Becic
+XzoundWave Enhanced 1.4.0 is based on XzoundWave 1.1.2 by Nikolas Becic
 (https://github.com/X-zant/XzoundWave-Rivals-Sound-Toolkit). Everything below is this edition's
 change; everything not listed is the original's work.
 Nothing was removed and no file format changed: settings, projects (`.xzw`), built mods and
 every command-line verb work exactly as before.
+
+## 1.4.0: a game library, and three more games
+
+Scope: FMOD and Wwise games only. Nothing is labelled supported that was not run against the
+installed game.
+
+- **Launcher scan** (`XzoundLogic/Games/LauncherScan.cs`): installed games from Steam
+  (`appmanifest_*.acf` in every library), Epic (`.item` manifests), GOG Galaxy, Ubisoft
+  Connect, EA app and Battle.net (registry), Riot Client (`*.product_settings.yaml`), the Xbox
+  app (`X:\XboxGames\*\Content`), `Games`/`GOG Games`/`Epic Games` folders on every drive,
+  and folders added by hand. Redistributables, DLCs and folders that no longer exist are
+  dropped, so a launcher's record of an uninstalled game is not listed.
+- **Middleware detection** (`MiddlewareProbe.cs`): FMOD and Wwise are recognised by content:
+  `RIFF…FEV ` banks, `FSB5`/`FSB4` sound banks, `BKHD` Wwise banks, `AKPK` packages, the
+  runtime libraries, the Unreal/Unity plugin folders, REDengine `RDAR` archives, and when
+  nothing else answers, Wwise or FMOD symbols inside the executable. Other engines' `.pck` and
+  `.bank` files are not mistaken for either. FMOD banks are sampled for encryption.
+- **Library** (`GameLibrary.cs`, saved to `%AppData%\XzoundWave\library.json`): each game's
+  status (Full, Supported, Experimental, or detected but unsupported with the reason), what it
+  can do, what is missing, what the scan found and the last validation. Rescanning keeps
+  validation results.
+- **Validation** (`GamesSelfTest.Validate`): for any openable game, against its install:
+  every sound listed and named or numbered, preview, extract, rebuild one container with a
+  replacement that decodes as that replacement while an untouched sound stays the same, then
+  install twice and restore on a mirror of the affected files, checking the backup, that the
+  first backup is kept, and that restore puts originals back and removes added files.
+- **Cyberpunk 2077** (`Red4Archive.cs`, `CyberpunkWorkspace.cs`): reads REDengine 4
+  `.archive` files (Oodle Kraken segments decompressed with the game's own
+  `oo2ext_7_win64.dll`), finds the Wwise banks and the 11,008 streamed sounds of the audio
+  archives, names sounds by the banks that use them, and writes one mod archive (raw
+  segments, 4 KiB-aligned index, CRC-64/XZ and SHA-1 as the game's own archives carry) to
+  `archive\pc\mod`. Replacements are PCM wems in the game's own layout; embedded bank media
+  are rebuilt with the existing `BnkBuilder`.
+- **Minecraft (Bedrock, Windows)**: a profile over the shared FMOD workflow. Its one-sound
+  `.fsb` files are grouped by folder and named by file. Install overwrites them after backup.
+- **The game library window** replaces the game picker (`GamePickerWindow.cs`): games on the
+  left, details on the right, with Rescan, Add a folder…, Validate and Open.
+- **Backups per install**: a shared FMOD/Wwise profile now keys its backups, builds and
+  staging by game folder, so two games never share a backup. Restore also removes files an
+  install added (Cyberpunk's mod archive) and clears its backups.
+- **Vorbis replacements no longer lose their start.** Wwise Vorbis decoding (vgmstream, which
+  matches the game on shipped files) begins half a long block into the stream; libvorbis's
+  output has no such lead-in, so the first 512–1024 samples (12–23 ms) of every Vorbis
+  replacement were dropped, Marvel Rivals included. The encoder now puts that much silence in
+  front; the declared length is unchanged. Measured: an impulse now decodes at the same
+  sample at 22.05, 32, 44.1 and 48 kHz, mono and stereo.
+- **New verbs**: `--scan [--add folder]... [--validate]` and `--library`; `--gamecheck` takes
+  `minecraft-bedrock` and `cyberpunk-2077`, and now fails when any validation step fails.
+  `--gametest` gains checks for Vorbis timing, the REDengine archive writer, added-file
+  install/restore, and the scanner; `--uitest` checks the library window.
 
 ## 1.3.0: other games, and a quieter look
 

@@ -95,7 +95,17 @@ public static class XzoundCore
         if (wav.Bits != 16) throw new NotSupportedException("16-bit PCM input only");
         if (wav.Channels is not (1 or 2)) throw new NotSupportedException("mono or stereo only");
 
-        var ogg = EncodeOgg(wav, quality);
+        // Decoders of Wwise Vorbis (the game's runtime, and vgmstream, which agrees with it on
+        // every shipped file) start output half a long block into the stream: libvorbis gives
+        // no such lead-in, so without one the first 512 or 1024 samples of every replacement
+        // were lost (measured: an impulse came back exactly blocksize_1/2 early at 22.05, 32,
+        // 44.1 and 48 kHz, mono and stereo). The block sizes depend only on rate, channels
+        // and quality, so one encode tells how much silence to put in front; the declared
+        // length stays the sound's own, so nothing is added at the end.
+        var probe = Demux(EncodeOgg(wav with { Pcm = new byte[Math.Min(wav.Pcm.Length, 4096 * wav.Channels * 2)] }, quality));
+        var lead = probe.Count > 0 ? (1 << BlockSizes(probe[0]).Item2) / 2 : 0;
+        var padded = wav with { Pcm = [.. new byte[lead * wav.Channels * 2], .. wav.Pcm] };
+        var ogg = EncodeOgg(padded, quality);
         var packets = Demux(ogg);
         if (packets.Count < 3)
             throw new InvalidDataException("encoder produced no Vorbis headers");

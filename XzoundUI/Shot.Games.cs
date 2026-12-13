@@ -51,7 +51,7 @@ public static partial class Shot
             Window target = main;
             if (picker)
             {
-                var p = new GamePickerWindow(main.Config, profile.Id) { Width = 820, Height = 520 };
+                var p = new GamePickerWindow(main.Config, profile.Id) { Width = 980, Height = 620, ScanWhenEmpty = false };
                 p.Show();
                 target = p;
             }

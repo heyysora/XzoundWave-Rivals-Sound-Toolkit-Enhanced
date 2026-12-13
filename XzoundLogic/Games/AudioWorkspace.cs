@@ -23,6 +23,9 @@ public sealed class AudioItem
     public double? Seconds { get; init; }
     public long Bytes { get; init; }
     public string Where { get; init; } = "";
+
+    /// <summary>The file the sound is stored in, relative to the workspace (a bank, an .fsb, an archive).</summary>
+    public string File { get; init; } = "";
     /// <summary>Null when it can be replaced, otherwise why not.</summary>
     public string CannotReplace { get; init; }
     internal int Index { get; init; }
@@ -51,6 +54,22 @@ public abstract class AudioWorkspace
 {
     public GameProfile Profile { get; }
     public string Root { get; }
+
+    /// <summary>
+    /// Names this game's backups, builds and staging. A game with its own profile is its profile
+    /// id; a game opened through a shared FMOD or Wwise profile also carries its folder, so two
+    /// such games never share -- or restore -- each other's backups.
+    /// </summary>
+    public string GameKey => Profile.IsGeneric ? KeyFor(Profile, Root) : Profile.Id;
+
+    public static string KeyFor(GameProfile profile, string root)
+    {
+        if (!profile.IsGeneric) return profile.Id;
+        var full = Path.GetFullPath(root).TrimEnd('\\', '/');
+        var name = new string(Path.GetFileName(full).Where(char.IsLetterOrDigit).Take(32).ToArray());
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(full.ToLowerInvariant())))[..8].ToLowerInvariant();
+        return $"{profile.Id}-{name}-{hash}";
+    }
     public List<AudioItem> Items { get; } = [];
     public List<AudioContainer> Containers { get; } = [];
     /// <summary>Things worth telling the user about what was found (encrypted banks, skipped files).</summary>
@@ -62,10 +81,23 @@ public abstract class AudioWorkspace
         Root = Path.GetFullPath(root);
     }
 
-    public static AudioWorkspace Open(GameProfile profile, string folder) =>
-        profile.Engine == AudioEngine.Fmod
-            ? new FmodWorkspace(profile, profile.AudioDirFor(folder))
-            : new WwiseFolderWorkspace(profile, profile.AudioDirFor(folder));
+    /// <summary>The adapter a profile names, over the game's audio folder.</summary>
+    public static AudioWorkspace Open(GameProfile profile, string folder) => profile.Adapter switch
+    {
+        GameAdapter.Cyberpunk => new CyberpunkWorkspace(profile, folder),
+        _ when profile.Engine == AudioEngine.Fmod => new FmodWorkspace(profile, profile.AudioDirFor(folder)),
+        _ => new WwiseFolderWorkspace(profile, profile.AudioDirFor(folder)),
+    };
+
+    /// <summary>
+    /// Whether a build overwrites files the game ships (and installing backs them up), or adds
+    /// files the game loads beside its own, as a mod folder does.
+    /// </summary>
+    public virtual bool ReplacesShippedFiles => true;
+
+    /// <summary>A workspace over a finished build, to check what it holds.</summary>
+    public virtual AudioWorkspace OpenBuilt(string outDir) =>
+        Open(GameRegistry.Find(Profile.Engine == AudioEngine.Fmod ? GameRegistry.AnyFmodId : GameRegistry.AnyWwiseId), outDir);
 
     public abstract void Load(Action<string> progress);
 
@@ -192,21 +224,40 @@ public sealed class FolderProject
 /// </summary>
 public static class FolderInstall
 {
-    public static string BackupDir(string gameId) => Path.Combine(Settings.AppDataDir, "backups", gameId);
+    public static string BackupDir(string gameId) => Path.Combine(BackupRoot, gameId);
+
+    /// <summary>Where backups go; a self-test points it at a temp folder.</summary>
+    public static string BackupRoot { get; set; } = Path.Combine(Settings.AppDataDir, "backups");
+
+    /// <summary>Files an install added to the game (not replacements), one relative path a line.</summary>
+    private const string AddedList = "_added-by-xzoundwave.txt";
+
+    private static List<string> Added(string backups)
+    {
+        var f = Path.Combine(backups, AddedList);
+        return File.Exists(f) ? [.. File.ReadAllLines(f).Where(l => l.Length > 0)] : [];
+    }
 
     public static List<string> Install(string gameId, string buildDir, string gameAudioDir)
     {
         var done = new List<string>();
         var backups = BackupDir(gameId);
+        var added = Added(backups);
         foreach (var built in Directory.EnumerateFiles(buildDir, "*", SearchOption.AllDirectories))
         {
             var rel = Path.GetRelativePath(buildDir, built);
             var target = Path.Combine(gameAudioDir, rel);
             var backup = Path.Combine(backups, rel);
-            if (File.Exists(target) && !File.Exists(backup))
+            if (File.Exists(target) && !File.Exists(backup) && !added.Contains(rel, StringComparer.OrdinalIgnoreCase))
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
                 File.Copy(target, backup);
+            }
+            else if (!File.Exists(target) && !added.Contains(rel, StringComparer.OrdinalIgnoreCase))
+            {
+                added.Add(rel);
+                Directory.CreateDirectory(backups);
+                File.WriteAllLines(Path.Combine(backups, AddedList), added);
             }
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(built, target, overwrite: true);
@@ -215,20 +266,38 @@ public static class FolderInstall
         return done;
     }
 
+    /// <summary>
+    /// Put every backed-up original back and remove every file an install added. The backups are
+    /// then cleared, so a later install backs up whatever the game ships by then (after an update,
+    /// say) instead of restoring an older file over it.
+    /// </summary>
     public static List<string> Restore(string gameId, string gameAudioDir)
     {
         var done = new List<string>();
         var backups = BackupDir(gameId);
         if (!Directory.Exists(backups)) return done;
+        foreach (var rel in Added(backups))
+        {
+            var target = Path.Combine(gameAudioDir, rel);
+            if (File.Exists(target)) { File.Delete(target); done.Add(rel); }
+        }
         foreach (var b in Directory.EnumerateFiles(backups, "*", SearchOption.AllDirectories))
         {
             var rel = Path.GetRelativePath(backups, b);
+            if (rel.Equals(AddedList, StringComparison.OrdinalIgnoreCase)) continue;
             File.Copy(b, Path.Combine(gameAudioDir, rel), overwrite: true);
             done.Add(rel);
         }
+        Directory.Delete(backups, true);
         return done;
     }
 
-    public static int BackedUp(string gameId) =>
-        Directory.Exists(BackupDir(gameId)) ? Directory.EnumerateFiles(BackupDir(gameId), "*", SearchOption.AllDirectories).Count() : 0;
+    /// <summary>How many files Restore would put back or remove.</summary>
+    public static int BackedUp(string gameId)
+    {
+        var backups = BackupDir(gameId);
+        if (!Directory.Exists(backups)) return 0;
+        return Directory.EnumerateFiles(backups, "*", SearchOption.AllDirectories).Count(f => !Path.GetFileName(f).Equals(AddedList, StringComparison.OrdinalIgnoreCase))
+               + Added(backups).Count;
+    }
 }

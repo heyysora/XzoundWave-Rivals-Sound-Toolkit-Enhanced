@@ -8,9 +8,9 @@ No Wwise, no FModel exports, no repak.
 This is an independent fork. All of XzoundWave's features are kept and work as before;
 this edition adds faster searching and navigation, clearer playback feedback, safer
 saves, a staged-file workflow you can audit, crash logging, a self-contained Windows
-build that needs no .NET install, and, since 1.3.0, **a game switcher with support for a
-few other FMOD and Wwise games** (see [Other games](#other-games) for exactly which, and
-how far). Everything it changes is listed in
+build that needs no .NET install, and, since 1.4.0, **a game library that finds the FMOD
+and Wwise games installed on your PC** and opens the ones it can mod (see
+[Other games](#other-games) for exactly which, and how far). Everything it changes is listed in
 [IMPROVEMENTS.md](IMPROVEMENTS.md). The original project and its author deserve the credit
 for the toolkit itself; please report problems with this edition here, not upstream.
 
@@ -29,9 +29,11 @@ for the toolkit itself; please report problems with this edition here, not upstr
   last 60 messages, atomic settings/project saves with a `.bak`, and an error log instead
   of a crash.
 - **Keyboard shortcuts** for the common actions (F1 lists them).
-- **Other games** (1.3.0): Dispatch (FMOD), Civilization VI (Wwise), and any folder of
-  unencrypted FMOD Studio banks or loose Wwise banks: browse, preview, extract, replace,
-  build and install, from the game switcher at the top left.
+- **Other games** (1.3.0, 1.4.0): a game library that scans Steam, Epic, GOG, Xbox, EA,
+  Ubisoft, Battle.net and Riot installs for FMOD and Wwise games. Dispatch, Minecraft
+  (Bedrock), Cyberpunk 2077 and Civilization VI can be modded: browse, preview, extract,
+  replace, build, install and restore. Games it finds but cannot mod are listed with the
+  reason.
 
 ![Staged replacements with the rows they replace](docs/screenshots/staging.png)
 
@@ -73,10 +75,24 @@ Settings are kept in `%AppData%\XzoundWave` on Windows and `~/.config/XzoundWave
 ## Other games
 
 Marvel Rivals is the game this toolkit was built for, and it keeps the full workspace. The
-game name at the top left (**Marvel Rivals ▾**) switches to another game; switching back
+game name at the top left (**Marvel Rivals ▾**) opens the **game library**; switching back
 returns to Rivals exactly as you left it.
 
-![Choosing a game](docs/screenshots/game-picker.png)
+The library lists every installed game that uses FMOD or Wwise. It reads the install records
+of Steam, Epic Games, GOG Galaxy, the Xbox app, EA app, Ubisoft Connect, Battle.net and the
+Riot Client, plus `Games` folders on each drive and any folder you add with **Add a
+folder…**. Each game's files are checked for FMOD and Wwise by their contents (bank headers,
+runtime libraries, engine plugins, and as a last resort the executable), never by name alone.
+Games with other audio middleware are left out. The result is saved to
+`%AppData%\XzoundWave\library.json`; **Rescan** after installing something.
+
+For each game it shows where it is installed, FMOD or Wwise, its support status, what you can
+do with it, what is missing, what the scan found, and the last validation. **Validate** runs
+the whole workflow against the installed game (list, preview, extract, replace, rebuild,
+install, restore) on a temporary copy, so the game itself is not changed. **Open** goes
+straight to its sounds.
+
+![The game library](docs/screenshots/game-library.png)
 
 Other games get one shared, simpler workspace: banks on the left, sounds in the middle,
 details and the staged list on the right. Play, compare with the original, replace (button,
@@ -89,10 +105,16 @@ remembered per game.
 | Game | Audio | Support | What was checked |
 | --- | --- | --- | --- |
 | Marvel Rivals | Wwise in Unreal paks | **Full**: every feature | as before |
-| Dispatch | FMOD Studio `.bank` | **Supported** | rebuilt banks decode bit-exact; the game's own FMOD runtime loads them and reads back the replacement. Not yet played through in the game. |
-| Civilization VI | Wwise `.bnk`/`.wem`, loose | **Experimental** | rebuilt banks decode as the replacement (Vorbis, PCM and IMA ADPCM). Not tested in the game. |
-| Other FMOD game (folder) | FMOD Studio `.bank`/`.fsb` | **Experimental** | only what the folder check reports |
-| Other Wwise game (folder) | loose `.bnk`/`.wem` | **Experimental** | only what the folder check reports |
+| Dispatch | FMOD Studio `.bank` | **Supported** | validation passes on the installed game; rebuilt banks decode bit-exact, and the game's own FMOD runtime loads them and reads back the replacement. Not yet played through in the game. |
+| Minecraft (Bedrock, Windows) | one FSB5 per sound | **Supported** | validation passes on the installed game (4,857 sounds); the game's own `fmod.dll` loads a rebuilt `.fsb` and reads back the replacement sample for sample. Install overwrites the shipped `.fsb` files after backing them up. Not yet played through in the game. |
+| Cyberpunk 2077 | Wwise in REDengine `.archive` | **Experimental** | validation passes on the installed game (11,417 sounds, 4,821 of the 11,008 streamed ones named by bank). Builds one mod archive, `archive\pc\mod\XzoundWave_audio.archive`, that the game loads instead of the shipped sound; nothing shipped is changed. The archive format was checked field by field against the game's own. Voice lines (`.opuspak`) are not supported. Not tested in the game. |
+| Civilization VI | Wwise `.bnk`/`.wem`, loose | **Experimental** | validation passes on the installed game; rebuilt banks decode as the replacement (Vorbis, PCM and IMA ADPCM). Not tested in the game. |
+| Other FMOD game | FMOD Studio `.bank`/`.fsb` on disk | **Experimental** | the shared FMOD workflow; run **Validate** for that game |
+| Other Wwise game | loose `.bnk`/`.wem` | **Experimental** | the shared Wwise workflow; run **Validate** for that game |
+
+"Supported" means the toolkit's whole workflow passed against the installed game, and the
+game's own audio runtime reads what it builds. "Full" additionally means it has been used in
+the game itself; only Marvel Rivals is there.
 
 ![Dispatch's banks in the shared workspace](docs/screenshots/game-dispatch.png)
 
@@ -101,13 +123,16 @@ Limits, plainly:
 - **FMOD banks are rebuilt as 16-bit PCM.** FMOD's Vorbis cannot be encoded here, so a
   rebuilt bank plays the same but is several times larger. Sounds you did not replace are
   decoded and stored as PCM too.
-- **Not supported** (the folder check says so instead of guessing): encrypted FMOD banks
-  (they need the game's key), FMOD Ex (`.fsb` v4/`.fev`), Wwise `.pck` packages, and audio
-  inside Unreal `.pak` files for games other than Marvel Rivals.
+- **FMOD banks are rebuilt as 16-bit PCM**, and so are Minecraft's sounds (FADPCM) and
+  Cyberpunk's replacements, so they are larger than the originals.
+- **Detected but not supported**, each listed in the library with the reason: encrypted FMOD
+  banks (they need the game's key), FMOD Ex (`.fsb` v4/`.fev`), Wwise `.pck` packages, and
+  audio inside Unreal `.pak`/IoStore or Unity archives for games other than Marvel Rivals.
 - Muting, volume, event editing, mod merging, patch tracking, test builds and voice lines
   stay **Marvel Rivals only**: they depend on its bank layout and pak format.
-- Use **Check folder** in the game picker on any folder to see what is in it and whether it
-  can be worked with before opening it.
+- Adding a game means one profile in `XzoundLogic/Games/GameRegistry.cs`, plus an adapter
+  only when its audio is packed in a way the shared FMOD and Wwise workflows do not read (see
+  `CyberpunkWorkspace.cs` for one).
 
 ## Using it
 

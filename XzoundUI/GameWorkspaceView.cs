@@ -186,8 +186,8 @@ public sealed class GameWorkspaceView : UserControl
         if (!ok) return false;
         Stop();
         _ws = ws;
-        _project = FolderProject.Load(FolderProject.AutoPath(profile.Id)) is { } p && SameFolder(p.Folder, ws.Root) ? p : new FolderProject();
-        _project.Game = profile.Id;
+        _project = FolderProject.Load(FolderProject.AutoPath(AudioWorkspace.KeyFor(profile, ws.Root))) is { } p && SameFolder(p.Folder, ws.Root) ? p : new FolderProject();
+        _project.Game = AudioWorkspace.KeyFor(profile, ws.Root);
         _project.Folder = ws.Root;
         var gone = _project.Staged.Keys.Where(k => _ws.Find(k) is null).ToList();
         foreach (var k in gone) _project.Staged.Remove(k);
@@ -526,13 +526,13 @@ public sealed class GameWorkspaceView : UserControl
 
         var outDir = _project.LastOutput;
         if (string.IsNullOrEmpty(outDir) || install)
-            outDir = install ? Path.Combine(Settings.AppDataDir, "builds", _ws.Profile.Id) : await _w.PickFolder("Build into");
+            outDir = install ? Path.Combine(Settings.AppDataDir, "builds", _ws.GameKey) : await _w.PickFolder("Build into");
         if (outDir is null) return;
         if (install)
         {
             var exp = _ws.Profile.Support == SupportLevel.Experimental ? "\n\nThis game's support is experimental: built mods have not been tested in it." : "";
             if (!await _w.Ask("Install into the game",
-                    $"Copy the rebuilt files into\n{_ws.Root}\n\nThe shipped copies are kept in {FolderInstall.BackupDir(_ws.Profile.Id)} the first time, and Restore originals puts them back. " +
+                    $"Copy the rebuilt files into\n{_ws.Root}\n\nThe shipped copies are kept in {FolderInstall.BackupDir(_ws.GameKey)} the first time, and Restore originals puts them back. " +
                     "A game update or a file check in the launcher can also undo the install." + exp, "Install"))
                 return;
             try { if (Directory.Exists(outDir)) Directory.Delete(outDir, true); } catch { }
@@ -546,7 +546,7 @@ public sealed class GameWorkspaceView : UserControl
 
         if (install && result.Written.Count > 0)
         {
-            var copied = await _w.Working("Installing", () => FolderInstall.Install(_ws.Profile.Id, outDir, _ws.Root));
+            var copied = await _w.Working("Installing", () => FolderInstall.Install(_ws.GameKey, outDir, _ws.Root));
             if (copied is null) return;
             _w.Say($"{result.Summary} Installed {copied.Count} file(s) into the game. Restore originals undoes it.");
         }
@@ -559,10 +559,10 @@ public sealed class GameWorkspaceView : UserControl
     private async Task RestoreAsync()
     {
         if (_ws is null) return;
-        var n = FolderInstall.BackedUp(_ws.Profile.Id);
+        var n = FolderInstall.BackedUp(_ws.GameKey);
         if (n == 0) { _w.Say("Nothing to restore: no install has replaced a game file yet."); return; }
         if (!await _w.Ask("Restore originals", $"Copy {n} backed-up file(s) back into\n{_ws.Root}?", "Restore")) return;
-        var done = await _w.Working("Restoring", () => FolderInstall.Restore(_ws.Profile.Id, _ws.Root));
+        var done = await _w.Working("Restoring", () => FolderInstall.Restore(_ws.GameKey, _ws.Root));
         if (done is not null) _w.Say($"Restored {done.Count} original file(s).");
     }
 

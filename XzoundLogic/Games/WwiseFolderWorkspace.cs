@@ -94,7 +94,7 @@ public sealed class WwiseFolderWorkspace : AudioWorkspace
             Notes.Add("No SoundbanksInfo files were found, so sounds are listed by media id.");
     }
 
-    private static AudioItem Item(string key, string container, uint id, Dictionary<uint, string> names, byte[] head, long size, string where)
+    internal static AudioItem Item(string key, string container, uint id, Dictionary<uint, string> names, byte[] head, long size, string where)
     {
         var info = BnkBuilder.Inspect(head);
         var codec = CodecOf(info.FormatTag);

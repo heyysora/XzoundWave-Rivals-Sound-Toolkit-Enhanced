@@ -25,6 +25,7 @@ public sealed class FmodWorkspace : AudioWorkspace
         if (files.Count == 0) throw new InvalidDataException("No FMOD .bank or .fsb files in this folder.");
 
         int encrypted = 0, metadata = 0;
+        var folders = new Dictionary<string, (int Count, string Codec)>();
         foreach (var file in files)
         {
             var rel = Path.GetRelativePath(Root, file);
@@ -44,13 +45,23 @@ public sealed class FmodWorkspace : AudioWorkspace
             try { fsb = bank.ReadFsb(withData: false); }
             catch (Exception ex) { Notes.Add($"{rel}: {ex.Message}"); continue; }
             _banks[rel] = bank;
-            Containers.Add(new AudioContainer(rel, Path.GetFileName(rel), fsb.Samples.Count, Fsb5.CodecName(fsb.Codec)));
+            // A game that ships one .fsb per sound (Minecraft) is browsed by folder, named by file.
+            var single = fsb.Samples.Count == 1 && FmodBank.IsFsbFile(file);
+            var container = rel;
+            if (single)
+            {
+                container = Path.GetDirectoryName(rel) is { Length: > 0 } d ? d : "(top folder)";
+                folders[container] = (folders.GetValueOrDefault(container).Count + 1, Fsb5.CodecName(fsb.Codec));
+            }
+            else
+                Containers.Add(new AudioContainer(rel, Path.GetFileName(rel), fsb.Samples.Count, Fsb5.CodecName(fsb.Codec)));
             foreach (var s in fsb.Samples)
                 Items.Add(new AudioItem
                 {
                     Key = $"{rel}#{s.Index}",
-                    Container = rel,
-                    Name = string.IsNullOrEmpty(s.Name) ? $"sample {s.Index}" : s.Name,
+                    Container = container,
+                    File = rel,
+                    Name = single ? Path.GetFileNameWithoutExtension(rel) : string.IsNullOrEmpty(s.Name) ? $"sample {s.Index}" : s.Name,
                     Id = "#" + s.Index,
                     Index = s.Index,
                     Codec = Fsb5.CodecName(fsb.Codec),
@@ -60,13 +71,16 @@ public sealed class FmodWorkspace : AudioWorkspace
                     Where = Path.GetFileName(rel),
                 });
         }
+        foreach (var (folder, (count, codec)) in folders.OrderBy(f => f.Key, StringComparer.OrdinalIgnoreCase))
+            Containers.Add(new AudioContainer(folder, folder, count, codec));
+        Containers.Sort((a, b) => string.Compare(a.Path, b.Path, StringComparison.OrdinalIgnoreCase));
         if (metadata > 0) Notes.Add($"{metadata} bank(s) hold only event metadata or strings, no audio.");
         if (encrypted > 0) Notes.Add($"{encrypted} bank(s) are encrypted and were skipped; they need a game-specific key module.");
     }
 
     public override string OriginalWav(AudioItem item)
     {
-        var bank = _banks[item.Container];
+        var bank = _banks[item.File];
         var info = new FileInfo(bank.Path);
         return Cached(Key(bank.Path, info.Length, info.LastWriteTimeUtc.Ticks, item.Index),
                       temp => RunVgmstream("-s", (item.Index + 1).ToString(), "-o", temp, bank.Path));
@@ -78,7 +92,7 @@ public sealed class FmodWorkspace : AudioWorkspace
         var notes = new List<string>();
         int replaced = 0, failed = 0;
 
-        foreach (var group in staged.GroupBy(kv => Find(kv.Key)!.Container))
+        foreach (var group in staged.GroupBy(kv => Find(kv.Key)!.File))
         {
             var rel = group.Key;
             var bank = _banks[rel];

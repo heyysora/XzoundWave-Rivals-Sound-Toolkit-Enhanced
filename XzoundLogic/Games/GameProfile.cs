@@ -4,6 +4,12 @@ namespace MRAudioKit.Games;
 
 public enum AudioEngine { Wwise, Fmod }
 
+/// <summary>
+/// Which code reads and rebuilds a game's audio. Games that keep their FMOD or Wwise files on
+/// disk share an engine's folder adapter; a game with its own packaging gets its own.
+/// </summary>
+public enum GameAdapter { Folder, MarvelRivals, Cyberpunk }
+
 /// <summary>How far a profile's support goes, said plainly in the game picker.</summary>
 public enum SupportLevel
 {
@@ -53,6 +59,30 @@ public sealed record GameProfile
 
     public bool Can(Capability c) => (Capabilities & c) == c;
 
+    /// <summary>What this game's support still lacks, for the library's "Missing" column.</summary>
+    public IReadOnlyList<string> Missing { get; init; } = [];
+
+    /// <summary>Folder names that identify this game's install, beside its known paths.</summary>
+    public IReadOnlyList<string> InstallFolderNames { get; init; } = [];
+
+    /// <summary>A file or folder, relative to the install, that only this game has.</summary>
+    public string InstallMarker { get; init; } = "";
+
+    public GameAdapter Adapter { get; init; } = GameAdapter.Folder;
+
+    /// <summary>Whether a scanned install folder is this game.</summary>
+    public bool MatchesInstall(string folder)
+    {
+        if (string.IsNullOrEmpty(folder)) return false;
+        var full = System.IO.Path.GetFullPath(folder).TrimEnd('\\', '/');
+        if (KnownInstallDirs.Any(d => { try { return System.IO.Path.GetFullPath(d).TrimEnd('\\', '/').Equals(full, StringComparison.OrdinalIgnoreCase); } catch { return false; } }))
+            return true;
+        var name = System.IO.Path.GetFileName(full);
+        return InstallFolderNames.Any(n => n.Equals(name, StringComparison.OrdinalIgnoreCase)) &&
+               (string.IsNullOrEmpty(AudioSubfolder) || Directory.Exists(System.IO.Path.Combine(full, AudioSubfolder))) &&
+               (string.IsNullOrEmpty(InstallMarker) || System.IO.Path.Exists(System.IO.Path.Combine(full, InstallMarker)));
+    }
+
     public string SupportLabel => Support switch
     {
         SupportLevel.Full => "Full support",
@@ -90,7 +120,15 @@ public sealed record GameProfile
     public string DetectInstall()
     {
         foreach (var d in KnownInstallDirs)
-            try { if (Directory.Exists(AudioDirFor(d)) && Directory.Exists(d)) return d; } catch { }
-        return null;
+            try
+            {
+                if (Directory.Exists(AudioDirFor(d)) && Directory.Exists(d) &&
+                    (string.IsNullOrEmpty(InstallMarker) || System.IO.Path.Exists(System.IO.Path.Combine(d, InstallMarker))))
+                    return d;
+            }
+            catch { }
+        // Wherever a launcher installed it.
+        try { return LauncherScan.Cached().FirstOrDefault(g => MatchesInstall(g.Folder))?.Folder; }
+        catch { return null; }
     }
 }

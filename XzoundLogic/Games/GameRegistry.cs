@@ -26,7 +26,9 @@ public static class GameRegistry
             Capabilities = (Capability)~0,
             Summary = "Wwise banks inside Unreal .pak/IoStore files (AES key and mappings needed). " +
                       "Builds a ready-to-install ~mods .pak.",
+            Adapter = GameAdapter.MarvelRivals,
             KnownInstallDirs = SteamGame("MarvelRivals"),
+            InstallFolderNames = ["MarvelRivals", "Marvel Rivals"],
         },
         new()
         {
@@ -38,6 +40,8 @@ public static class GameRegistry
                       "Builds replacement .bank files.",
             AudioSubfolder = Path.Combine("Dispatch", "Content", "FMOD", "Desktop"),
             KnownInstallDirs = SteamGame("Dispatch"),
+            InstallFolderNames = ["Dispatch", "Dispatch Demo"],
+            Missing = ["Tested in-game loading", "Original Vorbis compression (rebuilt as PCM16)"],
         },
         new()
         {
@@ -52,6 +56,37 @@ public static class GameRegistry
                 @"C:\Program Files\Epic Games\SidMeiersCivilizationVI",
                 @"D:\Epic Games\SidMeiersCivilizationVI",
             ],
+            InstallFolderNames = ["SidMeiersCivilizationVI", "Sid Meier's Civilization VI"],
+            Missing = ["Tested in-game loading"],
+        },
+        new()
+        {
+            Id = "cyberpunk-2077", Name = "Cyberpunk 2077", Engine = AudioEngine.Wwise,
+            Support = SupportLevel.Experimental, Capabilities = Folder, Adapter = GameAdapter.Cyberpunk,
+            Summary = "Wwise sounds inside REDengine .archive files, named through the game's bank list. " +
+                      @"Builds one mod archive for archive\pc\mod; the game's own files are never changed.",
+            InstallFolderNames = ["Cyberpunk 2077"],
+            InstallMarker = @"archive\pc\content\audio_2_soundbanks.archive",
+            KnownInstallDirs =
+            [
+                .. SteamGame("Cyberpunk 2077"),
+                @"C:\Program Files (x86)\GOG Galaxy\Games\Cyberpunk 2077",
+                @"C:\Program Files\Epic Games\Cyberpunk2077",
+            ],
+            Missing = ["Voice lines (Opus packs, .opuspak)", "Tested in-game loading"],
+        },
+        new()
+        {
+            Id = "minecraft-bedrock", Name = "Minecraft (Bedrock, Windows)", Engine = AudioEngine.Fmod,
+            // A rebuilt .fsb was loaded by the game's own fmod.dll (2.02) and read back as the
+            // replacement, sample for sample. Not yet heard in the game.
+            Support = SupportLevel.Supported, Capabilities = Folder,
+            Summary = "One FMOD FSB5 file per sound (FADPCM) in the built-in resource packs. Builds replacement .fsb files.",
+            AudioSubfolder = Path.Combine("data", "resource_packs"),
+            InstallFolderNames = ["Content", "Minecraft for Windows"],
+            InstallMarker = Path.Combine("data", "resource_packs", "vanilla", "sounds"),
+            KnownInstallDirs = [.. XboxGame("Minecraft for Windows")],
+            Missing = ["Tested in-game loading", "Original FADPCM compression (rebuilt as PCM16)"],
         },
         new()
         {
@@ -76,6 +111,14 @@ public static class GameRegistry
 
     private static IReadOnlyList<string> SteamGame(string folder) =>
         SteamLibraries().Select(l => Path.Combine(l, "steamapps", "common", folder)).ToList();
+
+    private static IEnumerable<string> XboxGame(string folder)
+    {
+        foreach (var d in "CDEFG")
+        {
+            yield return $@"{d}:\XboxGames\{folder}\Content";
+        }
+    }
 
     private static List<string> _libraries;
 

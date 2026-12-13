@@ -1,4 +1,5 @@
-﻿using System.Buffers.Binary;
+﻿using Avalonia.LogicalTree;
+using System.Buffers.Binary;
 using System.IO;
 using Avalonia;
 using Avalonia.Controls;
@@ -1594,6 +1595,56 @@ public static class UiSelfTest
         }
 
         W("");
+        W("the game library");
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "xzw-uilib-" + Guid.NewGuid().ToString("N")[..8]);
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var libPath = Path.Combine(dir, "library.json");
+                var now = DateTime.UtcNow;
+                new MRAudioKit.Games.GameLibrary
+                {
+                    ScannedUtc = now, GamesLookedAt = 7,
+                    Games =
+                    [
+                        new() { Name = "Fmod Game", Folder = Path.Combine(dir, "a"), AudioFolder = Path.Combine(dir, "a", "Audio"), Launcher = "Steam",
+                                Middleware = MRAudioKit.Games.Middleware.Fmod, Packaging = MRAudioKit.Games.AudioPackaging.LooseFmodBanks,
+                                ProfileId = MRAudioKit.Games.GameRegistry.AnyFmodId, Status = MRAudioKit.Games.LibraryStatus.Experimental,
+                                Reason = "Loose FMOD banks.", Evidence = ["3 FMOD Studio .bank file(s)"], ScannedUtc = now,
+                                ValidationPassed = true, ValidatedUtc = now, LastValidation = "VALIDATION PASSED" },
+                        new() { Name = "Locked Game", Folder = Path.Combine(dir, "b"), Launcher = "Epic Games",
+                                Middleware = MRAudioKit.Games.Middleware.Fmod, Packaging = MRAudioKit.Games.AudioPackaging.EncryptedFmodBanks,
+                                Status = MRAudioKit.Games.LibraryStatus.DetectedUnsupported, Reason = "The banks' sound data is encrypted.", ScannedUtc = now },
+                    ],
+                }.Save(libPath);
+                var lib = new GamePickerWindow(window.Config, MRAudioKit.Games.GameRegistry.AnyFmodId) { LibraryPath = libPath, ScanWhenEmpty = false };
+                lib.Show();
+                for (var i = 0; i < 5; i++) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(10); }
+                Check("lists the saved games without scanning again", lib.Listed.Count == 2, lib.Listed.Count.ToString());
+                var buttons = lib.GetLogicalDescendants().OfType<Button>().ToList();
+                var openBtn = buttons.First(b => b.Content as string is "Open" or "Switch");
+                Check("opens on a game it can open, with its status, location, features and last validation",
+                      lib.DetailsText.Contains("Fmod Game") && lib.DetailsText.Contains("Experimental") && lib.DetailsText.Contains(Path.Combine(dir, "a")) &&
+                      lib.DetailsText.Contains("Last validation") && lib.DetailsText.Contains("passed") && openBtn.IsEnabled, lib.DetailsText);
+                Check("offers Rescan, Add a folder and Validate",
+                      new[] { "Rescan", "Add a folder…", "Validate" }.All(t => buttons.Any(b => b.Content as string == t)));
+                lib.Select(Path.Combine(dir, "b"));
+                Dispatcher.UIThread.RunJobs();
+                Check("a detected but unsupported game says why, and cannot be opened",
+                      lib.DetailsText.Contains("Detected, not supported") && lib.DetailsText.Contains("encrypted") && !openBtn.IsEnabled, lib.DetailsText);
+                lib.Select(Path.Combine(dir, "a"));
+                Dispatcher.UIThread.RunJobs();
+                openBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                Check("Open hands back the shared FMOD workflow pointed at the game's audio folder",
+                      lib.Result is { } r && r.Profile.Id == MRAudioKit.Games.GameRegistry.AnyFmodId && r.Folder == Path.Combine(dir, "a", "Audio"),
+                      lib.Result?.Folder);
+            }
+            finally { try { Directory.Delete(dir, true); } catch { } }
+        }
+
+        W("");
         W("switching game, and the shared workspace");
         {
             var dir = Path.Combine(Path.GetTempPath(), "xzw-uigame-" + Guid.NewGuid().ToString("N")[..8]);
@@ -1640,7 +1691,7 @@ public static class UiSelfTest
                 Check("staging a file marks the sound and says with what",
                       view.Staged.ContainsKey(click.Key) && view.DetailsText.Contains("Replaced by my click.wav"), view.DetailsText);
                 Check("and the staging is saved for next time",
-                      File.Exists(MRAudioKit.Games.FolderProject.AutoPath(MRAudioKit.Games.GameRegistry.AnyFmodId)));
+                      File.Exists(MRAudioKit.Games.FolderProject.AutoPath(MRAudioKit.Games.AudioWorkspace.KeyFor(MRAudioKit.Games.GameRegistry.Find(MRAudioKit.Games.GameRegistry.AnyFmodId), dir))));
 
                 var byName = Path.Combine(dir, "odd_rate.wav"); Wav(byName);
                 var byId = Path.Combine(dir, "1-new door.wav"); Wav(byId);
