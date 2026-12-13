@@ -7,8 +7,10 @@ No Wwise, no FModel exports, no repak.
 
 This is an independent fork. All of XzoundWave's features are kept and work as before;
 this edition adds faster searching and navigation, clearer playback feedback, safer
-saves, a staged-file workflow you can audit, crash logging, and a self-contained Windows
-build that needs no .NET install. Everything it changes is listed in
+saves, a staged-file workflow you can audit, crash logging, a self-contained Windows
+build that needs no .NET install, and, since 1.3.0, **a game switcher with support for a
+few other FMOD and Wwise games** (see [Other games](#other-games) for exactly which, and
+how far). Everything it changes is listed in
 [IMPROVEMENTS.md](IMPROVEMENTS.md). The original project and its author deserve the credit
 for the toolkit itself; please report problems with this edition here, not upstream.
 
@@ -27,6 +29,9 @@ for the toolkit itself; please report problems with this edition here, not upstr
   last 60 messages, atomic settings/project saves with a `.bak`, and an error log instead
   of a crash.
 - **Keyboard shortcuts** for the common actions (F1 lists them).
+- **Other games** (1.3.0): Dispatch (FMOD), Civilization VI (Wwise), and any folder of
+  unencrypted FMOD Studio banks or loose Wwise banks: browse, preview, extract, replace,
+  build and install, from the game switcher at the top left.
 
 ![Staged replacements with the rows they replace](docs/screenshots/staging.png)
 
@@ -64,6 +69,45 @@ they need and keeps it next to the program. Linux users can build from source
 
 After the first successful load, the game loads by itself every time you open the app.
 Settings are kept in `%AppData%\XzoundWave` on Windows and `~/.config/XzoundWave` on Linux.
+
+## Other games
+
+Marvel Rivals is the game this toolkit was built for, and it keeps the full workspace. The
+game name at the top left (**Marvel Rivals ▾**) switches to another game; switching back
+returns to Rivals exactly as you left it.
+
+![Choosing a game](docs/screenshots/game-picker.png)
+
+Other games get one shared, simpler workspace: banks on the left, sounds in the middle,
+details and the staged list on the right. Play, compare with the original, replace (button,
+or drop files on a row, or drop files named `{id}-anything.wav` or after the sound),
+extract to WAV, then **Build mod** (writes the modified files to a folder you choose) or
+**Build & install** (copies them into the game, after backing up each original once to
+`%AppData%\XzoundWave\backups`). **Restore originals** puts the backups back. Staging is
+remembered per game.
+
+| Game | Audio | Support | What was checked |
+| --- | --- | --- | --- |
+| Marvel Rivals | Wwise in Unreal paks | **Full**: every feature | as before |
+| Dispatch | FMOD Studio `.bank` | **Supported** | rebuilt banks decode bit-exact; the game's own FMOD runtime loads them and reads back the replacement. Not yet played through in the game. |
+| Civilization VI | Wwise `.bnk`/`.wem`, loose | **Experimental** | rebuilt banks decode as the replacement (Vorbis, PCM and IMA ADPCM). Not tested in the game. |
+| Other FMOD game (folder) | FMOD Studio `.bank`/`.fsb` | **Experimental** | only what the folder check reports |
+| Other Wwise game (folder) | loose `.bnk`/`.wem` | **Experimental** | only what the folder check reports |
+
+![Dispatch's banks in the shared workspace](docs/screenshots/game-dispatch.png)
+
+Limits, plainly:
+
+- **FMOD banks are rebuilt as 16-bit PCM.** FMOD's Vorbis cannot be encoded here, so a
+  rebuilt bank plays the same but is several times larger. Sounds you did not replace are
+  decoded and stored as PCM too.
+- **Not supported** (the folder check says so instead of guessing): encrypted FMOD banks
+  (they need the game's key), FMOD Ex (`.fsb` v4/`.fev`), Wwise `.pck` packages, and audio
+  inside Unreal `.pak` files for games other than Marvel Rivals.
+- Muting, volume, event editing, mod merging, patch tracking, test builds and voice lines
+  stay **Marvel Rivals only**: they depend on its bank layout and pak format.
+- Use **Check folder** in the game picker on any folder to see what is in it and whether it
+  can be worked with before opening it.
 
 ## Using it
 
@@ -243,6 +287,11 @@ The ones you are most likely to want:
 --import <file> <outWem>                    convert any audio to a wem
 --usmap                                     download the newest mappings
 --doctor                                    check what this machine provides
+
+--games                                     the supported games, and which are installed
+--inspect <folder>                          what audio a folder holds, and what can be done with it
+--folderlist <game> <folder> [bank]         list another game's sounds and their keys
+--folderbuild <game> <folder> <outDir> <key=audio>...   build another game's replaced banks
 ```
 
 The commands that make a mod write a finished `.pak`, the same as the app.

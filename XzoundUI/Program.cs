@@ -63,6 +63,15 @@ public static class Program
         if (pl >= 0 && args.Length > pl + 4)
             return Shot.TakePakList(args[pl + 1], args[pl + 2], args[pl + 3], args.Skip(pl + 4).ToList());
 
+        var sg = Array.FindIndex(args, a => a.Equals("--shot-game", StringComparison.OrdinalIgnoreCase));
+        if (sg >= 0 && args.Length > sg + 2)
+        {
+            string Opt(string name) { var i = Array.FindIndex(args, a => a.Equals(name, StringComparison.OrdinalIgnoreCase)); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
+            var folder = args.Length > sg + 3 && !args[sg + 3].StartsWith("--") ? args[sg + 3] : null;
+            return Shot.TakeGame(args[sg + 1], args[sg + 2], folder, args.Any(a => a.Equals("--picker", StringComparison.OrdinalIgnoreCase)),
+                                 Opt("--bank"), Opt("--filter"), Opt("--stage-one"));
+        }
+
         var ui = Array.FindIndex(args, a => a.Equals("--shot-ui", StringComparison.OrdinalIgnoreCase));
         if (ui >= 0 && args.Length > ui + 1)
             return Shot.TakeUi(args[ui + 1]);

@@ -1594,6 +1594,76 @@ public static class UiSelfTest
         }
 
         W("");
+        W("switching game, and the shared workspace");
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "xzw-uigame-" + Guid.NewGuid().ToString("N")[..8]);
+            var keepAuto = MRAudioKit.Games.FolderProject.AutoDir;
+            MRAudioKit.Games.FolderProject.AutoDir = Path.Combine(dir, "workspaces");
+            try
+            {
+                Directory.CreateDirectory(dir);
+                static byte[] Tone(int n) { var b = new byte[n * 2]; for (var i = 0; i < n; i++) BinaryPrimitives.WriteInt16LittleEndian(b.AsSpan(i * 2), (short)(Math.Sin(i * 0.05) * 9000)); return b; }
+                var samples = new List<MRAudioKit.Games.Fsb5.Sample>
+                {
+                    new() { Index = 0, Name = "ui_click", Channels = 1, SampleRate = 44100, SampleCount = 4410, Data = Tone(4410) },
+                    new() { Index = 1, Name = "door_open", Channels = 1, SampleRate = 44100, SampleCount = 4410, Data = Tone(4410) },
+                    new() { Index = 2, Name = "odd_rate", Channels = 1, SampleRate = 22050, SampleCount = 2205, Data = Tone(2205) },
+                };
+                File.WriteAllBytes(Path.Combine(dir, "Test.fsb"), MRAudioKit.Games.Fsb5.WritePcm16(new MRAudioKit.Games.Fsb5(), samples));
+                static void Wav(string path) => File.WriteAllBytes(path, [.. "RIFF"u8, .. BitConverter.GetBytes(36 + 200), .. "WAVEfmt "u8, .. BitConverter.GetBytes(16),
+                    .. BitConverter.GetBytes((short)1), .. BitConverter.GetBytes((short)1), .. BitConverter.GetBytes(22050), .. BitConverter.GetBytes(44100),
+                    .. BitConverter.GetBytes((short)2), .. BitConverter.GetBytes((short)16), .. "data"u8, .. BitConverter.GetBytes(200), .. new byte[200]]);
+
+                var opening = window.OpenGameAsync(MRAudioKit.Games.GameRegistry.Find(MRAudioKit.Games.GameRegistry.AnyFmodId), dir);
+                var until = DateTime.UtcNow.AddSeconds(30);
+                while (!opening.IsCompleted && DateTime.UtcNow < until) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(10); }
+                Dispatcher.UIThread.RunJobs();
+                var view = window.GameView;
+                Check("another game opens in the same window", opening.IsCompletedSuccessfully && opening.Result && view is not null);
+                Check("and replaces the Rivals workspace under the top bar",
+                      window.FindControl<ContentControl>("GameHost")?.IsVisible == true &&
+                      window.FindControl<Grid>("Body")?.IsVisible == false && window.FindControl<ListBox>("Tabs")?.IsVisible == false);
+                Check("the switcher names the game", window.FindControl<Button>("BtnGame")?.Content?.ToString()?.StartsWith("Other FMOD game") == true,
+                      window.FindControl<Button>("BtnGame")?.Content?.ToString());
+                Check("every sound is listed with its own name", view?.Shown.Select(i => i.Name).SequenceEqual(["ui_click", "door_open", "odd_rate"]) == true);
+
+                view.SetFilter("door"); Dispatcher.UIThread.RunJobs();
+                Check("the filter narrows the list", view.Shown.Count() == 1);
+                view.SetFilter("-door"); Dispatcher.UIThread.RunJobs();
+                Check("and a minus drops matches", view.Shown.Count() == 2);
+                view.SetFilter(""); Dispatcher.UIThread.RunJobs();
+
+                var click = view.Workspace.Items[0];
+                var myClick = Path.Combine(dir, "my click.wav"); Wav(myClick);
+                view.Stage([(click, myClick)]);
+                view.Select(click); Dispatcher.UIThread.RunJobs();
+                Check("staging a file marks the sound and says with what",
+                      view.Staged.ContainsKey(click.Key) && view.DetailsText.Contains("Replaced by my click.wav"), view.DetailsText);
+                Check("and the staging is saved for next time",
+                      File.Exists(MRAudioKit.Games.FolderProject.AutoPath(MRAudioKit.Games.GameRegistry.AnyFmodId)));
+
+                var byName = Path.Combine(dir, "odd_rate.wav"); Wav(byName);
+                var byId = Path.Combine(dir, "1-new door.wav"); Wav(byId);
+                view.Drop([byName, byId], null);
+                Check("dropped files find their sounds by name and by id",
+                      view.Staged.ContainsKey(view.Workspace.Items[2].Key) && view.Staged.GetValueOrDefault(view.Workspace.Items[1].Key) == byId,
+                      string.Join(", ", view.Staged.Keys));
+
+                window.ShowRivals();
+                Dispatcher.UIThread.RunJobs();
+                Check("switching back shows the Rivals workspace as it was",
+                      window.FindControl<Grid>("Body")?.IsVisible == true && window.FindControl<ContentControl>("GameHost")?.IsVisible == false &&
+                      window.FindControl<ListBox>("Tabs")?.IsVisible == true && window.ActiveGame.IsMarvelRivals);
+                view.ForgetStaging();
+            }
+            finally
+            {
+                MRAudioKit.Games.FolderProject.AutoDir = keepAuto;
+                try { Directory.Delete(dir, true); } catch { }
+            }
+        }
+
+        W("");
         W(fails == 0 ? "ALL CHECKS PASSED" : $"{fails} CHECK(S) FAILED");
         return fails == 0 ? 0 : 1;
     }

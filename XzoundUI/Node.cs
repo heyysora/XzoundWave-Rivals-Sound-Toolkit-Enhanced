@@ -63,10 +63,10 @@ public sealed class Node
 /// </summary>
 public static class Palette
 {
-    public static readonly IBrush Fg        = New("#DFE1E5");
-    public static readonly IBrush Muted     = New("#9BA1A9");
-    public static readonly IBrush Accent    = New("#6BA5F8");
-    public static readonly IBrush Line      = New("#3C3F41");
+    public static readonly IBrush Fg        = New("#E4E6EA");
+    public static readonly IBrush Muted     = New("#8D939B");
+    public static readonly IBrush Accent    = New("#6AA2F5");
+    public static readonly IBrush Line      = New("#2F3237");
     public static readonly IBrush TagPurple = New("#B79BE8");
     public static readonly IBrush TagGreen  = New("#6FD68F");
     public static readonly IBrush TagRed    = New("#E88C97");

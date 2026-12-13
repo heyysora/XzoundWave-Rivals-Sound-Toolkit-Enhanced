@@ -164,7 +164,7 @@ public partial class MainWindow
     {
         BtnProject.Content = $"{_project.Title} ▾";
         ToolTip.SetTip(BtnProject, _project.IsSaved ? _project.Path : "Project not saved yet");
-        Title = $"XzoundWave Enhanced — {_project.Title}";
+        if (!GameHost.IsVisible) Title = $"XzoundWave — {_project.Title}";
     }
 
     // media id -> where it sat when it was staged (bank, Sound), worked out once per id.

@@ -43,7 +43,7 @@ jobs:
         run: |
           $exe = "out/win-x64/XzoundWave.exe"
           $failed = @()
-          foreach ($t in '--uitest','--soundfilter','--safefile','--rowfilters','--tags','--culture','--modset','--numbers','--decode') {
+          foreach ($t in '--uitest','--gametest','--soundfilter','--safefile','--rowfilters','--tags','--culture','--modset','--numbers','--decode') {
             $out = & $exe $t 2>&1 | Out-String
             $last = ($out.Trim() -split "`n")[-1]
             Write-Host "$t => $last"

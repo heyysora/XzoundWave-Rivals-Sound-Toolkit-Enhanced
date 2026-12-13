@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="MRAudioKit.UI.MainWindow"
-        Title="XzoundWave Enhanced" Width="1440" Height="840"
+        Title="XzoundWave" Width="1440" Height="840"
         MinWidth="1100" MinHeight="600"
         Background="{StaticResource Bg}">
 
@@ -35,21 +35,25 @@
     <Style Selector="ListBox#Tabs ListBoxItem:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="Transparent"/>
     </Style>
-    <!-- Setup pulses green until a game is loaded: nothing else works before that, and it is
-         the last tab, where a first-time user is least likely to look. -->
+    <!-- Setup is marked green until a game is loaded: nothing else works before that, and it
+         is the last tab, where a first-time user is least likely to look. A steady colour rather
+         than the pulse it used to be: it says the same thing without moving. -->
     <Style Selector="ListBox#Tabs ListBoxItem.needsSetup">
-      <Style.Animations>
-        <Animation Duration="0:0:0.9" IterationCount="Infinite" PlaybackDirection="Alternate" Easing="SineEaseInOut">
-          <KeyFrame Cue="0%">
-            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
-            <Setter Property="Background" Value="#006FD68F"/>
-          </KeyFrame>
-          <KeyFrame Cue="100%">
-            <Setter Property="Foreground" Value="{StaticResource TagGreen}"/>
-            <Setter Property="Background" Value="#596FD68F"/>
-          </KeyFrame>
-        </Animation>
-      </Style.Animations>
+      <Setter Property="Foreground" Value="{StaticResource TagGreen}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+
+    <!-- The game switcher: the window's title, and the one place to change game. -->
+    <Style Selector="Button.game">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="6,4"/>
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{StaticResource Fg}"/>
+    </Style>
+    <Style Selector="Button.game:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource Bg3}"/>
     </Style>
 
     <!-- Toolbar buttons: flat, square, the app's own colours. -->
@@ -57,9 +61,13 @@
       <Setter Property="Background" Value="{StaticResource Bg2}"/>
       <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="2"/>
+      <Setter Property="CornerRadius" Value="4"/>
       <Setter Property="Padding" Value="10,4"/>
       <Setter Property="Foreground" Value="{StaticResource Fg}"/>
+    </Style>
+    <Style Selector="Button.tool:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource Bg3}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
     </Style>
     <Style Selector="Button.tool.key">
       <Setter Property="Foreground" Value="{StaticResource Accent}"/>
@@ -130,18 +138,27 @@
 
   <Grid RowDefinitions="Auto,Auto,*,Auto">
 
+    <!-- The top bar: which game, then the Rivals workspace's steps. Switching to another game
+         swaps everything under it for GameHost (MainWindow.Games.cs). -->
     <Border Grid.Row="0" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1"
-            Padding="8,6,8,0">
-      <ListBox x:Name="Tabs" SelectedIndex="0">
-        <ListBoxItem Content="Browse"/>
-        <ListBoxItem Content="Test"/>
-        <ListBoxItem Content="Build"/>
-        <ListBoxItem Content="Mods"/>
-        <ListBoxItem x:Name="SetupTab" Content="Setup"/>
-      </ListBox>
+            Padding="10,6,10,0">
+      <Grid ColumnDefinitions="Auto,Auto,*">
+        <Button x:Name="BtnGame" Grid.Column="0" Classes="game" Content="Marvel Rivals ▾"
+                Margin="0,0,14,6" VerticalAlignment="Center"
+                ToolTip.Tip="Choose a game: Marvel Rivals, Dispatch, Civilization VI, or any folder of FMOD or Wwise audio"/>
+        <ListBox x:Name="Tabs" Grid.Column="1" SelectedIndex="0">
+          <ListBoxItem Content="Browse"/>
+          <ListBoxItem Content="Test"/>
+          <ListBoxItem Content="Build"/>
+          <ListBoxItem Content="Mods"/>
+          <ListBoxItem x:Name="SetupTab" Content="Setup"/>
+        </ListBox>
+      </Grid>
     </Border>
 
-    <Border Grid.Row="1" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1"
+    <ContentControl x:Name="GameHost" Grid.Row="1" Grid.RowSpan="2" IsVisible="False"/>
+
+    <Border x:Name="ToolbarRow" Grid.Row="1" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1"
             Padding="8">
       <Grid ColumnDefinitions="*,Auto">
         <WrapPanel x:Name="Toolbar" Grid.Column="0" Orientation="Horizontal"/>

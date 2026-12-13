@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text.Json;
 
 namespace MRAudioKit;
@@ -139,6 +139,12 @@ public sealed class Settings
     /// <summary>Reopened on launch, plus the Open menu's recent list.</summary>
     public string LastProject { get; set; } = "";
     public List<string> RecentProjects { get; set; } = [];
+
+    /// <summary>The game the window opens on (a <see cref="Games.GameRegistry"/> id); empty is Marvel Rivals.</summary>
+    public string ActiveGame { get; set; } = "";
+
+    /// <summary>The folder chosen for each folder-based game, by profile id.</summary>
+    public Dictionary<string, string> GameFolders { get; set; } = [];
 
     public void NoteRecentProject(string path)
     {

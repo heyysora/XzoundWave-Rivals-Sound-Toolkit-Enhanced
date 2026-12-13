@@ -19,17 +19,37 @@
     <FluentTheme />
     <!-- The grid is its own package in Avalonia, and so is its theme. -->
     <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml"/>
+
+    <!-- App-wide finish: square-ish corners, hairline borders, no glow. -->
+    <Style Selector="TextBox">
+      <Setter Property="CornerRadius" Value="4"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="CornerRadius" Value="4"/>
+    </Style>
+    <Style Selector="Button.accent">
+      <Setter Property="Background" Value="{DynamicResource Accent}"/>
+      <Setter Property="Foreground" Value="#0E1116"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="DataGridColumnHeader">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+    </Style>
   </Application.Styles>
 
   <Application.Resources>
-    <SolidColorBrush x:Key="Bg"       Color="#1E1F22"/>
-    <SolidColorBrush x:Key="Bg2"      Color="#2B2D30"/>
-    <SolidColorBrush x:Key="Bg3"      Color="#35383D"/>
-    <SolidColorBrush x:Key="Line"     Color="#3C3F41"/>
-    <SolidColorBrush x:Key="Fg"       Color="#DFE1E5"/>
-    <SolidColorBrush x:Key="Muted"    Color="#9BA1A9"/>
-    <SolidColorBrush x:Key="Accent"   Color="#6BA5F8"/>
-    <SolidColorBrush x:Key="Selected" Color="#2F4C7A"/>
+    <!-- One neutral ramp and one accent. Surfaces step up in small increments so panels
+         separate by tone and a hairline, not by boxes. -->
+    <SolidColorBrush x:Key="Bg"       Color="#18191C"/>
+    <SolidColorBrush x:Key="Bg2"      Color="#1F2024"/>
+    <SolidColorBrush x:Key="Bg3"      Color="#2A2C31"/>
+    <SolidColorBrush x:Key="Line"     Color="#2F3237"/>
+    <SolidColorBrush x:Key="Fg"       Color="#E4E6EA"/>
+    <SolidColorBrush x:Key="Muted"    Color="#8D939B"/>
+    <SolidColorBrush x:Key="Accent"   Color="#6AA2F5"/>
+    <SolidColorBrush x:Key="Selected" Color="#243B5E"/>
     <SolidColorBrush x:Key="Disabled" Color="#6A6E75"/>
 
     <!-- Text versions of the row tints. The row colours are dark enough to sit
@@ -45,6 +65,6 @@
     <SolidColorBrush x:Key="RowNew"    Color="#4A3570"/>
     <SolidColorBrush x:Key="RowStaged" Color="#204A2F"/>
     <SolidColorBrush x:Key="RowMuted"  Color="#5A2A33"/>
-    <SolidColorBrush x:Key="RowStripe" Color="#26282B"/>
+    <SolidColorBrush x:Key="RowStripe" Color="#1C1D21"/>
   </Application.Resources>
 </Application>

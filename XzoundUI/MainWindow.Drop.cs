@@ -81,6 +81,12 @@ public partial class MainWindow
         // a Drop handler on the pane, because a handler there would be a second one
         // seeing the same file: this one still runs afterwards, and the file would be
         // staged twice, reported as "N staged (0 new, N updated)".
+        if (GameHost.IsVisible)
+        {
+            _dragStatusBefore ??= Status.Text;
+            Status.Text = carried.Anything ? "Drop on a sound to replace it, or drop files named after sounds to match them by name." : "Nothing in this drag can be used.";
+            return;
+        }
         PaneLit(OverThePane(e) && carried.Anything);
 
         // Where a drop lands depends on where the pointer is, which a lit border cannot
@@ -125,6 +131,7 @@ public partial class MainWindow
         _dragCarried = Carried.Nothing;
 
         if (carried.Paths.Count == 0) { Say("nothing to stage, that drop carried no files."); return; }
+        if (DropIntoGame(carried.Paths, e.GetPosition(this))) return;
 
         // A bank or a pak is something to LOOK AT, not a replacement to stage. The
         // extension says which, so the same target serves both.

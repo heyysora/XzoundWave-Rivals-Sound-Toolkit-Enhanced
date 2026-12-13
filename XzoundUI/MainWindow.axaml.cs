@@ -45,6 +45,7 @@ public partial class MainWindow : Window
         {
             RefreshSetupNeeded();
             if (RemembersLayout) RestoreColumnWidths();
+            if (ReopenLastGame()) return;
             if (AutoLoadOnOpen && Config.LoadedOnce && !string.IsNullOrWhiteSpace(Config.AesKey) &&
                 !string.IsNullOrWhiteSpace(Config.PaksDir) && Directory.Exists(Config.PaksDir))
                 _ = SetupLoadAsync();
@@ -109,6 +110,7 @@ public partial class MainWindow : Window
         HookPendingPanel();
         // Shortcuts, the tree finder, the staged pane's menu and the status history.
         HookUsability();
+        HookGames();
         ApplyColumnVisibility();
         // A column's floor can only be measured off a cell the theme has built, so it
         // waits for a layout pass rather than being settled here. See FloorColumns.

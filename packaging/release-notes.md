@@ -7,13 +7,24 @@
 
 Windows 10/11 x64. The exe is not code-signed, so SmartScreen may warn on first run (More info › Run anyway). The audio decoder needs the [VC++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe), which most machines already have.
 
+### New in 1.3.0: more games, quieter look
+
+- **Game switcher** at the top left. Marvel Rivals keeps its full workspace; switching away and back keeps it as it was.
+- **Dispatch** (FMOD Studio banks), *Supported*: browse, preview, extract, replace, build, install with backups, restore. Rebuilt banks decode bit-exact and load in the game's own FMOD runtime; not yet played through in the game.
+- **Civilization VI** (loose Wwise banks), *Experimental*: the same workflow; Vorbis, PCM and Wwise IMA ADPCM replacements. Not tested in the game.
+- **Any folder** of unencrypted FMOD Studio banks or loose Wwise `.bnk`/`.wem`, *Experimental*, with a folder check that says what is and is not supported before you open it.
+- **Restyled**: one neutral dark palette and one accent colour, flatter buttons, a static Setup marker instead of the pulse.
+- Not supported and reported as such: encrypted FMOD banks, FMOD Ex, Wwise `.pck`, Unreal paks of games other than Marvel Rivals. Rebuilt FMOD banks are 16-bit PCM, so they are larger than the originals.
+
+Details: [README › Other games](../blob/main/README.md#other-games).
+
 ### Getting started
 
 1. Run `XzoundWave.exe` and open the **Setup** tab. The Paks folder is detected on Steam installs.
 2. Paste the game's AES key (the same one FModel uses) and use **More › Fetch latest mappings**.
 3. **Load game**, pick a hero/skin/.bnk, listen, drop `{MediaID}-note.wav` files on the window, and **Build mod**.
 
-### What's new compared with XzoundWave 1.1.2
+### Also in this edition (since 1.2.0), compared with XzoundWave 1.1.2
 
 - **Search**: the filter box takes several words, `"quoted phrases"` and `-exclusions`, and searches categories. There is also a finder for the hero/skin/.bnk tree (Ctrl+Shift+F, Enter for the next match).
 - **Playback feedback**: a *Game original* / *Mod's audio* / *Your replacement* now-playing label, hover tooltips on replaced rows, and keyboard shortcuts: Space to play, Shift+Space for the original, Esc to stop, F1 for the full list.

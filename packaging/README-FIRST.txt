@@ -11,6 +11,9 @@ itself, so there is nothing else to install and no other file it needs beside it
 2. Open the Setup tab: the Paks folder is found for you on Steam installs; paste the
    game's AES key (the one FModel asks for) and use More > Fetch latest mappings.
 3. Press Load game. Browse, stage your audio, and Build mod.
+4. Another game? Click "Marvel Rivals" at the top left and pick Dispatch,
+   Civilization VI, or any folder of FMOD or Wwise audio. See README.md, "Other games",
+   for what each supports.
 
 Files the app creates itself, at first use, outside this folder:
   %AppData%\XzoundWave\settings.json   your settings (paks folder, AES key, layout)
